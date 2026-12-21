@@ -1,0 +1,35 @@
+package com.example.data.model
+
+enum class FestivalReminderType(val title: String, val subtitle: String) {
+    EKADASHI("Ekadashi Vrat", "Both Shukla & Krishna Ekadashi alerts"),
+    PRADOSH("Pradosh Vrat", "Trayodashi twilight Shiva puja alert"),
+    PURNIMA("Purnima", "Full moon Satyanarayan puja & charity"),
+    AMAVASYA("Amavasya", "New moon Tarpan & ancestral prayers"),
+    SANKASHTI("Sankashti Chaturthi", "Monthly Ganesha moonrise fast alert")
+}
+
+data class CustomReminder(
+    val id: String,
+    val title: String,
+    val dateIso: String,
+    val note: String,
+    val category: String = "Puja",
+    val enabled: Boolean = true
+)
+
+data class TempleTripChecklistItem(
+    val id: String,
+    val templeId: String,
+    val label: String,
+    val checked: Boolean = false
+)
+
+object TempleDefaultChecklist {
+    fun defaultsFor(templeId: String): List<TempleTripChecklistItem> = listOf(
+        TempleTripChecklistItem("${templeId}_id", templeId, "Government photo ID proof"),
+        TempleTripChecklistItem("${templeId}_pass", templeId, "Online Darshan / Aarti ticket print"),
+        TempleTripChecklistItem("${templeId}_attire", templeId, "Traditional modest attire"),
+        TempleTripChecklistItem("${templeId}_prasad", templeId, "Prasad / offering pouch & water bottle"),
+        TempleTripChecklistItem("${templeId}_lock", templeId, "Small bag for phone/watch locker deposit")
+    )
+}

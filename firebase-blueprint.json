@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Cloud-synced Hindu Panchang preferences and daily Rashifal notification settings for a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID matching document path."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional display name for personalized greeting."
+        },
+        "selectedRashi": {
+          "type": "string",
+          "enum": [
+            "MESHA", "VRISHABHA", "MITHUNA", "KARKA",
+            "SIMHA", "KANYA", "TULA", "VRISHCHIKA",
+            "DHANU", "MAKARA", "KUMBHA", "MEENA"
+          ],
+          "description": "Preferred Vedic Moon Sign (Rashi) for daily Rashifal."
+        },
+        "selectedCity": {
+          "type": "string",
+          "description": "City used for solar sunrise/sunset Panchang calculations."
+        },
+        "calendarSystem": {
+          "type": "string",
+          "enum": ["PURNIMANTA", "AMANTA"],
+          "description": "Regional lunar month system."
+        },
+        "dailyNotificationsEnabled": {
+          "type": "boolean",
+          "description": "Whether daily Rashifal and Tithi notifications are enabled."
+        },
+        "notificationHour": {
+          "type": "integer",
+          "description": "Preferred notification hour (0-23)."
+        },
+        "notificationMinute": {
+          "type": "integer",
+          "description": "Preferred notification minute (0-59)."
+        },
+        "autoUpdateCheckEnabled": {
+          "type": "boolean",
+          "description": "Whether automatic daily app update check is enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written once via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "selectedRashi",
+        "selectedCity",
+        "calendarSystem",
+        "dailyNotificationsEnabled",
+        "notificationHour",
+        "notificationMinute",
+        "autoUpdateCheckEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedMuhurat": {
+      "title": "SavedMuhurat",
+      "description": "A bookmarked auspicious muhurat or festival date saved by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "dateIso": {
+          "type": "string",
+          "description": "Calendar date in YYYY-MM-DD format."
+        },
+        "title": {
+          "type": "string",
+          "description": "Muhurat or festival title."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["ABHIJIT", "BRAHMA", "AMRIT", "VIJAYA", "GODHULI", "SHUBH", "FESTIVAL", "CUSTOM"],
+          "description": "Type of auspicious timing."
+        },
+        "timingWindow": {
+          "type": "string",
+          "description": "Display string for start and end times."
+        },
+        "tithiName": {
+          "type": "string",
+          "description": "Tithi occurring on this date."
+        },
+        "nakshatraName": {
+          "type": "string",
+          "description": "Nakshatra occurring on this date."
+        },
+        "note": {
+          "type": "string",
+          "description": "Personal note or ceremony detail."
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether a local reminder should be shown."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "dateIso",
+        "title",
+        "category",
+        "timingWindow",
+        "tithiName",
+        "nakshatraName",
+        "note",
+        "reminderEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VratEntry": {
+      "title": "VratEntry",
+      "description": "Daily Sankalpa, fasting (Vrat), or spiritual practice log item.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "dateIso": {
+          "type": "string",
+          "description": "Calendar date in YYYY-MM-DD format."
+        },
+        "vratTitle": {
+          "type": "string",
+          "description": "Name of vrat, puja, or practice."
+        },
+        "sankalpa": {
+          "type": "string",
+          "description": "Personal intention or reflection."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the vrat or practice is marked completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "dateIso",
+        "vratTitle",
+        "sankalpa",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Per-user Panchang preferences and Rashifal notification settings."
+    },
+    "/users/{userId}/saved_muhurats/{muhuratId}": {
+      "schema": { "$ref": "#/entities/SavedMuhurat" },
+      "description": "Per-user bookmarked auspicious muhurats and festival reminders."
+    },
+    "/users/{userId}/vrat_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/VratEntry" },
+      "description": "Per-user Vrat and Sankalpa spiritual log."
+    }
+  }
+}

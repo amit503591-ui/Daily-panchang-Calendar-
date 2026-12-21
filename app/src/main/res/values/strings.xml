@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Surya Panchang</string>
+    <string name="tagline">Daily Tithi, Nakshatra, Muhurat &amp; Rashifal</string>
+    <string name="notification_channel_name">Daily Panchang &amp; Rashifal</string>
+    <string name="notification_channel_desc">Morning Tithi, Abhijit Muhurat, and personalized daily Rashifal updates.</string>
+    <!-- Set to your GitHub repository slug (e.g., username/surya-panchang) to enable live GitHub Releases update checks -->
+    <string name="github_releases_repo" translatable="false"></string>
+    <string name="ad_sponsored_label">Sponsored</string>
+    <string name="ad_unavailable">Ad space unavailable offline</string>
+    <string name="privacy_policy_title">Privacy &amp; Data Safety</string>
+    <string name="widget_description">Shows today\'s Tithi, Nakshatra, Abhijit Muhurat, and Rahu Kaal.</string>
+    <string name="privacy_policy_body">Surya Panchang uses Google Sign-In solely to sync your chosen Rashi, city, calendar system, bookmarked muhurats, and vrat notes securely inside your private cloud profile.\n\nNo personal email, phone number, contacts, or precise GPS location are stored or shared. Coarse location is requested only on demand to calculate local sunrise/sunset timings. You may delete all synced data and your account anytime from Settings.\n\nSponsored banners are clearly labeled and served over HTTPS inside a sandboxed viewer with no access to your account data.</string>
+</resources>

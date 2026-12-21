@@ -1,0 +1,826 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.model.SacredTemple
+import com.example.data.model.TempleCatalog
+import com.example.data.model.TempleDefaultChecklist
+import com.example.data.model.TempleTripChecklistItem
+import com.example.ui.components.AdsterraBanner
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.StatusPill
+import com.example.ui.components.TempleMapCard
+import com.example.ui.theme.CelestialIndigo
+import com.example.ui.theme.GoldLight
+
+private val TEMPLE_FILTERS = listOf("All", "Favorites", "Jyotirlinga", "Char Dham", "Vaishnava", "Shakti", "Surya")
+
+@Composable
+fun TemplesScreen(
+    selectedTemple: SacredTemple?,
+    onSelectTemple: (SacredTemple?) -> Unit,
+    favoriteIds: Set<String> = emptySet(),
+    checklists: Map<String, List<TempleTripChecklistItem>> = emptyMap(),
+    onToggleFavorite: (String) -> Unit = {},
+    onToggleChecklist: (templeId: String, itemId: String, checked: Boolean) -> Unit = { _, _, _ -> },
+    onAddChecklistItem: (templeId: String, label: String) -> Unit = { _, _ -> }
+) {
+    if (selectedTemple != null) {
+        BackHandler { onSelectTemple(null) }
+        val items = checklists[selectedTemple.id] ?: TempleDefaultChecklist.defaultsFor(selectedTemple.id)
+        TempleDetailScreen(
+            temple = selectedTemple,
+            isFavorite = selectedTemple.id in favoriteIds,
+            checklistItems = items,
+            onToggleFavorite = { onToggleFavorite(selectedTemple.id) },
+            onToggleChecklist = { itemId, checked -> onToggleChecklist(selectedTemple.id, itemId, checked) },
+            onAddChecklistItem = { label -> onAddChecklistItem(selectedTemple.id, label) },
+            onBack = { onSelectTemple(null) }
+        )
+        return
+    }
+
+    var searchQuery by remember { mutableStateOf("") }
+    var activeFilter by remember { mutableStateOf("All") }
+    var showMapView by remember { mutableStateOf(false) }
+
+    val filteredTemples = remember(searchQuery, activeFilter, favoriteIds) {
+        TempleCatalog.ALL.filter { t ->
+            val matchesFilter = when (activeFilter) {
+                "All" -> true
+                "Favorites" -> t.id in favoriteIds
+                else -> t.category.contains(activeFilter, ignoreCase = true)
+            }
+            val q = searchQuery.trim()
+            val matchesQuery = q.isEmpty() ||
+                t.name.contains(q, ignoreCase = true) ||
+                t.city.contains(q, ignoreCase = true) ||
+                t.state.contains(q, ignoreCase = true) ||
+                t.deity.contains(q, ignoreCase = true)
+            matchesFilter && matchesQuery
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Sacred Temples",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Explore iconic shrines, pilgrimage map, live darshan & trip checklist",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Search, contentDescription = "Search temples")
+                    },
+                    placeholder = { Text("Search temple, city, deity…") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("temple_search_input")
+                )
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = !showMapView,
+                    onClick = { showMapView = false },
+                    leadingIcon = { Icon(Icons.Rounded.ViewList, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("List") },
+                    modifier = Modifier.testTag("temple_view_list")
+                )
+                FilterChip(
+                    selected = showMapView,
+                    onClick = { showMapView = true },
+                    leadingIcon = { Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Pilgrimage Map") },
+                    modifier = Modifier.testTag("temple_view_map")
+                )
+            }
+        }
+
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(TEMPLE_FILTERS) { label ->
+                    val chipText = if (label == "Favorites" && favoriteIds.isNotEmpty()) {
+                        "Favorites (${favoriteIds.size})"
+                    } else {
+                        label
+                    }
+                    FilterChip(
+                        selected = activeFilter == label,
+                        onClick = { activeFilter = label },
+                        leadingIcon = if (label == "Favorites") {
+                            { Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                        } else null,
+                        label = { Text(chipText) },
+                        modifier = Modifier.testTag("temple_filter_${label.lowercase().replace(" ", "_")}")
+                    )
+                }
+            }
+        }
+
+        if (showMapView) {
+            item {
+                if (filteredTemples.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "No temples match the current filter to plot on the map.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                } else {
+                    TempleMapCard(
+                        temples = filteredTemples,
+                        favoriteIds = favoriteIds,
+                        onOpenTemple = { onSelectTemple(it) }
+                    )
+                }
+            }
+        } else if (filteredTemples.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (activeFilter == "Favorites") {
+                            "No favorite temples saved yet. Tap the heart icon on any shrine to save it here."
+                        } else {
+                            "No temples matched your search. Try clearing the filter or searching by state."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        } else {
+            itemsIndexed(
+                items = filteredTemples,
+                key = { _, temple -> temple.id }
+            ) { index, temple ->
+                TempleDirectoryCard(
+                    temple = temple,
+                    isFavorite = temple.id in favoriteIds,
+                    onToggleFavorite = { onToggleFavorite(temple.id) },
+                    onClick = { onSelectTemple(temple) }
+                )
+                if (index == 1 || index == 4) {
+                    Spacer(Modifier.height(10.dp))
+                    AdsterraBanner(placementTag = "temples_slot_$index")
+                }
+            }
+        }
+
+        item { AdsterraBanner(placementTag = "temples_bottom") }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun TempleDirectoryCard(
+    temple: SacredTemple,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onClick: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("temple_card_${temple.id}")
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(185.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = temple.imageRes),
+                    contentDescription = temple.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    CelestialIndigo.copy(alpha = 0.72f)
+                                )
+                            )
+                        )
+                )
+                StatusPill(
+                    text = temple.category,
+                    containerColor = Color.Black.copy(alpha = 0.55f),
+                    contentColor = GoldLight,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp)
+                )
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .testTag("temple_fav_${temple.id}")
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.45f),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = if (isFavorite) "Remove favorite" else "Save favorite",
+                                tint = if (isFavorite) Color(0xFFFF6B7A) else Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(14.dp)
+                ) {
+                    Text(
+                        text = temple.name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color(0xFFFFFBF5)
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocationOn,
+                            contentDescription = null,
+                            tint = GoldLight,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${temple.city}, ${temple.state}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFF3E7D4)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = temple.deity,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = temple.visitationTimings,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2
+                    )
+                }
+                Text(
+                    text = "Tap for history, Aarti timings, best season & instructions →",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TempleDetailScreen(
+    temple: SacredTemple,
+    isFavorite: Boolean,
+    checklistItems: List<TempleTripChecklistItem>,
+    onToggleFavorite: () -> Unit,
+    onToggleChecklist: (itemId: String, checked: Boolean) -> Unit,
+    onAddChecklistItem: (label: String) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    var newChecklistLabel by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Full-bleed hero image with back overlay
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = temple.imageRes),
+                    contentDescription = temple.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.45f),
+                                    Color.Transparent,
+                                    CelestialIndigo.copy(alpha = 0.88f)
+                                )
+                            )
+                        )
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.45f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(14.dp)
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("temple_detail_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back to temples",
+                            tint = Color.White
+                        )
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.45f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(14.dp)
+                ) {
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier.testTag("temple_detail_fav")
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (isFavorite) "Remove favorite" else "Save favorite",
+                            tint = if (isFavorite) Color(0xFFFF6B7A) else Color.White
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    StatusPill(
+                        text = temple.category,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Text(
+                        text = temple.name,
+                        style = MaterialTheme.typography.displayMedium,
+                        color = Color(0xFFFFFBF5)
+                    )
+                    Text(
+                        text = "${temple.city}, ${temple.state}  •  ${temple.deity}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GoldLight
+                    )
+                }
+            }
+        }
+
+        // Location & Directions Action Card
+        item {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Map, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Location & Transit", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = temple.nearestTransit,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                val mapsUrl = "https://www.google.com/maps/search/?api=1&query=${temple.latitude},${temple.longitude}"
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mapsUrl)))
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("open_temple_maps_button")
+                        ) {
+                            Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open Directions in Maps")
+                        }
+                        if (temple.officialPortalUrl.startsWith("https://")) {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(temple.officialPortalUrl)))
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("open_temple_live_darshan_button")
+                            ) {
+                                Icon(Icons.Rounded.LiveTv, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Official Live Darshan / Trust Portal")
+                            }
+                        }
+                    }
+                }
+
+                // Timings & Best Time
+                TempleInfoSection(
+                    icon = Icons.Rounded.Schedule,
+                    title = "Visitation & Aarti Timings",
+                    body = "Darshan: ${temple.visitationTimings}\n\nAarti Schedule: ${temple.aartiSchedule}\n\nEntry: ${temple.entryInfo}"
+                )
+
+                TempleInfoSection(
+                    icon = Icons.Rounded.WbSunny,
+                    title = "Best Time to Visit",
+                    body = temple.bestTimeToVisit
+                )
+
+                AdsterraBanner(placementTag = "temple_detail_mid")
+
+                TempleInfoSection(
+                    icon = Icons.Rounded.HistoryEdu,
+                    title = "History & Legend",
+                    body = temple.history
+                )
+
+                TempleInfoSection(
+                    icon = Icons.Rounded.AccountBalance,
+                    title = "Sacred Architecture",
+                    body = temple.architecture
+                )
+
+                // Key Facts
+                SectionHeader(title = "Remarkable Facts")
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        temple.facts.forEach { fact ->
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(16.dp)
+                                )
+                                Text(
+                                    text = fact,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Visitor Instructions
+                SectionHeader(title = "Pilgrim Instructions & Dress Code")
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        temple.instructions.forEach { tip ->
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircleOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(16.dp)
+                                )
+                                Text(
+                                    text = tip,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Trip Planner Checklist
+                SectionHeader(
+                    title = "Trip Planner Checklist",
+                    subtitle = "Track booking, prasad, dress & travel essentials locally"
+                )
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        checklistItems.forEach { item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleChecklist(item.id, !item.checked) }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = item.checked,
+                                    onCheckedChange = { onToggleChecklist(item.id, it) }
+                                )
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (item.checked) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = newChecklistLabel,
+                                onValueChange = { if (it.length <= 80) newChecklistLabel = it },
+                                placeholder = { Text("Add checklist item…") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("temple_checklist_input")
+                            )
+                            Button(
+                                onClick = {
+                                    if (newChecklistLabel.isNotBlank()) {
+                                        onAddChecklistItem(newChecklistLabel)
+                                        newChecklistLabel = ""
+                                    }
+                                },
+                                enabled = newChecklistLabel.isNotBlank(),
+                                modifier = Modifier.testTag("temple_checklist_add_button")
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Add item", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Temple schedules can change during eclipses (Grahan) and major festivals. Verify official temple trust portals before booking travel.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                AdsterraBanner(placementTag = "temple_detail_bottom")
+            }
+        }
+    }
+}
+
+@Composable
+private fun TempleInfoSection(
+    icon: ImageVector,
+    title: String,
+    body: String
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

@@ -1,0 +1,534 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.onGoogleSignInClicked
+import com.example.auth.signOutSafely
+import com.example.data.model.AppLanguage
+import com.example.data.model.CityLocation
+import com.example.data.model.MuhuratCategory
+import com.example.data.model.Rashi
+import com.example.data.model.SacredTemple
+import com.example.data.model.copy
+import com.example.data.repository.LocalPrefsStore
+import com.example.data.repository.PanchangFirestoreRepository
+import com.example.data.repository.UpdateChecker
+import com.example.notifications.NotificationHelper
+import com.example.ui.components.UpdateResultDialog
+import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.DevotionalScreen
+import com.example.ui.screens.EventMuhuratFinderScreen
+import com.example.ui.screens.ExploreDestination
+import com.example.ui.screens.ExploreHubScreen
+import com.example.ui.screens.KundaliScreen
+import com.example.ui.screens.MuhuratScreen
+import com.example.ui.screens.RashifalScreen
+import com.example.ui.screens.RemindersScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TemplesScreen
+import com.example.ui.screens.TodayPanchangScreen
+import com.example.ui.theme.AppColorTheme
+import com.example.ui.theme.SuryaPanchangTheme
+import com.example.ui.theme.ThemeMode
+import com.example.ui.viewmodel.PanchangViewModel
+import com.example.ui.viewmodel.UiState
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+private enum class AppTab(
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+) {
+    TODAY(Icons.Rounded.WbSunny, Icons.Outlined.WbSunny, "nav_today"),
+    TEMPLES(Icons.Rounded.AccountBalance, Icons.Outlined.AccountBalance, "nav_temples"),
+    MUHURAT(Icons.Rounded.Schedule, Icons.Outlined.Schedule, "nav_muhurat"),
+    EXPLORE(Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_explore"),
+    SETTINGS(Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        NotificationHelper.ensureChannel(this)
+        setContent {
+            val context = LocalContext.current
+            val prefsStore = remember { LocalPrefsStore(context.applicationContext) }
+            val scope = rememberCoroutineScope()
+            val themeMode by prefsStore.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.LIGHT)
+            val colorTheme by prefsStore.colorTheme.collectAsStateWithLifecycle(initialValue = AppColorTheme.ROYAL_MAROON)
+
+            SuryaPanchangTheme(
+                themeMode = themeMode,
+                colorTheme = colorTheme
+            ) {
+                SuryaPanchangApp(
+                    themeMode = themeMode,
+                    colorTheme = colorTheme,
+                    onSelectThemeMode = { mode -> scope.launch { prefsStore.setThemeMode(mode) } },
+                    onSelectColorTheme = { palette -> scope.launch { prefsStore.setColorTheme(palette) } }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuryaPanchangApp(
+    themeMode: ThemeMode,
+    colorTheme: AppColorTheme,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectColorTheme: (AppColorTheme) -> Unit
+) {
+    var currentUser by remember {
+        mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull())
+    }
+    var currentTab by remember { mutableStateOf(AppTab.TODAY) }
+    var activeExploreDest by remember { mutableStateOf<ExploreDestination?>(null) }
+    var selectedTemple by remember { mutableStateOf<SacredTemple?>(null) }
+
+    DisposableEffect(Unit) {
+        val auth = runCatching { Firebase.auth }.getOrNull()
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+        }
+        auth?.addAuthStateListener(listener)
+        onDispose { auth?.removeAuthStateListener(listener) }
+    }
+
+    val user = currentUser
+    key(user?.uid ?: "guest") {
+        PanchangShell(
+            currentUserId = user?.uid,
+            displayName = user?.displayName.orEmpty(),
+            currentTab = currentTab,
+            activeExploreDest = activeExploreDest,
+            selectedTemple = selectedTemple,
+            onChangeTab = { currentTab = it },
+            onSetExploreDest = { activeExploreDest = it },
+            onSelectTemple = { selectedTemple = it },
+            themeMode = themeMode,
+            colorTheme = colorTheme,
+            onSelectThemeMode = onSelectThemeMode,
+            onSelectColorTheme = onSelectColorTheme,
+            onAuthChanged = { currentUser = runCatching { Firebase.auth.currentUser }.getOrNull() }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PanchangShell(
+    currentUserId: String?,
+    displayName: String,
+    currentTab: AppTab,
+    activeExploreDest: ExploreDestination?,
+    selectedTemple: SacredTemple?,
+    onChangeTab: (AppTab) -> Unit,
+    onSetExploreDest: (ExploreDestination?) -> Unit,
+    onSelectTemple: (SacredTemple?) -> Unit,
+    themeMode: ThemeMode,
+    colorTheme: AppColorTheme,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectColorTheme: (AppColorTheme) -> Unit,
+    onAuthChanged: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val credentialManager = remember { CredentialManager.create(context) }
+
+    val vmKey = currentUserId ?: "guest"
+    val vm: PanchangViewModel = viewModel(
+        key = vmKey,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val repo = if (!currentUserId.isNullOrBlank()) {
+                    runCatching {
+                        val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
+                        PanchangFirestoreRepository(db)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                PanchangViewModel(
+                    repository = repo,
+                    localPrefs = LocalPrefsStore(app),
+                    updateChecker = UpdateChecker(app),
+                    appContext = app,
+                    currentUserId = currentUserId,
+                    initialDisplayName = displayName
+                )
+            }
+        }
+    )
+
+    val panchang by vm.dailyPanchang.collectAsStateWithLifecycle()
+    val prefs by vm.activePrefs.collectAsStateWithLifecycle()
+    val visibleMonth by vm.visibleMonth.collectAsStateWithLifecycle()
+    val selectedDate by vm.selectedDate.collectAsStateWithLifecycle()
+    val monthFestivals by vm.monthFestivals.collectAsStateWithLifecycle()
+    val rashifal by vm.dailyRashifal.collectAsStateWithLifecycle()
+    val savedMuhuratsState by vm.savedMuhuratsState.collectAsStateWithLifecycle()
+    val vratEntriesState by vm.vratEntriesState.collectAsStateWithLifecycle()
+    val updateState by vm.updateState.collectAsStateWithLifecycle()
+    val githubRepoSlug by vm.githubRepoSlug.collectAsStateWithLifecycle()
+    val appLanguage by vm.appLanguage.collectAsStateWithLifecycle()
+    val favoriteTempleIds by vm.favoriteTempleIds.collectAsStateWithLifecycle()
+    val templeChecklists by vm.templeChecklists.collectAsStateWithLifecycle()
+    val enabledFestivals by vm.enabledFestivalReminders.collectAsStateWithLifecycle()
+    val customReminders by vm.customReminders.collectAsStateWithLifecycle()
+    val jaapTotalCount by vm.jaapTotalCount.collectAsStateWithLifecycle()
+    val jaapCompletedMalas by vm.jaapCompletedMalas.collectAsStateWithLifecycle()
+    val selectedMantraId by vm.selectedMantraId.collectAsStateWithLifecycle()
+
+    val savedMuhurats = (savedMuhuratsState as? UiState.Success)?.data.orEmpty()
+    val vratEntries = (vratEntriesState as? UiState.Success)?.data.orEmpty()
+    val l10n = remember(appLanguage) { appLanguage.copy() }
+
+    BackHandler(enabled = activeExploreDest != null || selectedTemple != null || currentTab != AppTab.TODAY) {
+        when {
+            activeExploreDest != null -> onSetExploreDest(null)
+            selectedTemple != null -> onSelectTemple(null)
+            else -> onChangeTab(AppTab.TODAY)
+        }
+    }
+
+    LaunchedEffect(vm) {
+        vm.messages.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            NavigationBar {
+                AppTab.entries.forEach { tab ->
+                    val label = when (tab) {
+                        AppTab.TODAY -> l10n.tabToday
+                        AppTab.TEMPLES -> l10n.tabTemples
+                        AppTab.MUHURAT -> l10n.tabMuhurat
+                        AppTab.EXPLORE -> l10n.tabTools
+                        AppTab.SETTINGS -> l10n.tabSettings
+                    }
+                    val selected = tab == currentTab && activeExploreDest == null
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            onSetExploreDest(null)
+                            if (tab != AppTab.TEMPLES) onSelectTemple(null)
+                            onChangeTab(tab)
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = label
+                            )
+                        },
+                        label = { Text(label, maxLines = 1) },
+                        modifier = Modifier.testTag(tab.testTag)
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .statusBarsPadding()
+        ) {
+            if (activeExploreDest != null) {
+                val subTitle = when (activeExploreDest) {
+                    ExploreDestination.RASHIFAL -> "Daily Rashifal"
+                    ExploreDestination.KUNDALI -> "Kundali & Gun Milan"
+                    ExploreDestination.DEVOTIONAL -> "Devotional & Jaap Mala"
+                    ExploreDestination.MUHURAT_FINDER -> "Shubh Muhurat Finder"
+                    ExploreDestination.REMINDERS -> "Festival & Puja Reminders"
+                    ExploreDestination.CALENDAR -> "Hindu Calendar"
+                }
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        TopAppBar(
+                            title = { Text(subTitle, style = MaterialTheme.typography.headlineSmall) },
+                            navigationIcon = {
+                                IconButton(
+                                    onClick = { onSetExploreDest(null) },
+                                    modifier = Modifier.testTag("explore_subscreen_back")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                                }
+                            }
+                        )
+                        when (activeExploreDest) {
+                            ExploreDestination.RASHIFAL -> RashifalScreen(
+                                rashifal = rashifal,
+                                defaultRashi = Rashi.fromCode(prefs.selectedRashi),
+                                dailyNotificationsEnabled = prefs.dailyNotificationsEnabled,
+                                onPreviewRashi = vm::previewRashifalFor,
+                                onSetDefaultRashi = vm::updateDefaultRashi,
+                                onToggleNotifications = { enable ->
+                                    vm.updateNotificationSettings(
+                                        enabled = enable,
+                                        hour = prefs.notificationHour.toInt(),
+                                        minute = prefs.notificationMinute.toInt()
+                                    )
+                                }
+                            )
+
+                            ExploreDestination.KUNDALI -> KundaliScreen(
+                                defaultCity = CityLocation.findByName(prefs.selectedCity)
+                            )
+
+                            ExploreDestination.DEVOTIONAL -> DevotionalScreen(
+                                jaapTotalCount = jaapTotalCount,
+                                jaapCompletedMalas = jaapCompletedMalas,
+                                selectedMantraId = selectedMantraId,
+                                onSelectMantra = vm::selectMantra,
+                                onTapBead = vm::incrementJaap,
+                                onResetJaap = vm::resetJaapCurrent
+                            )
+
+                            ExploreDestination.MUHURAT_FINDER -> EventMuhuratFinderScreen(
+                                city = CityLocation.findByName(prefs.selectedCity),
+                                onBookmarkFound = { found ->
+                                    vm.saveMuhurat(
+                                        dateIso = found.date.toString(),
+                                        title = "${found.eventType.title} Muhurat",
+                                        category = found.category,
+                                        timingWindow = found.timingWindow,
+                                        tithiName = found.tithiLabel,
+                                        nakshatraName = found.nakshatraLabel,
+                                        note = "${found.rating} • ${found.reason}",
+                                        reminderEnabled = true
+                                    )
+                                }
+                            )
+
+                            ExploreDestination.REMINDERS -> RemindersScreen(
+                                enabledFestivals = enabledFestivals,
+                                customReminders = customReminders,
+                                onToggleFestival = vm::toggleFestivalReminder,
+                                onAddCustomReminder = vm::addCustomReminder,
+                                onDeleteCustomReminder = vm::deleteCustomReminder
+                            )
+
+                            ExploreDestination.CALENDAR -> CalendarScreen(
+                                visibleMonth = visibleMonth,
+                                selectedDate = selectedDate,
+                                selectedPanchang = panchang,
+                                monthFestivals = monthFestivals,
+                                onPrevMonth = { vm.shiftMonth(-1) },
+                                onNextMonth = { vm.shiftMonth(1) },
+                                onSelectDate = vm::selectDate,
+                                onBookmarkFestival = { fest ->
+                                    vm.saveMuhurat(
+                                        dateIso = fest.date.toString(),
+                                        title = fest.name,
+                                        category = MuhuratCategory.FESTIVAL,
+                                        timingWindow = "All Day",
+                                        tithiName = panchang.tithiName,
+                                        nakshatraName = panchang.nakshatraName,
+                                        note = fest.subtitle,
+                                        reminderEnabled = true
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                when (currentTab) {
+                    AppTab.TODAY -> TodayPanchangScreen(
+                        panchang = panchang,
+                        vratEntries = vratEntries,
+                        language = appLanguage,
+                        onPrevDay = { vm.shiftDate(-1) },
+                        onNextDay = { vm.shiftDate(1) },
+                        onJumpToday = { vm.selectDate(LocalDate.now()) },
+                        onCitySelected = vm::updateCity,
+                        onGpsDetect = { vm.detectCityViaGps(context) },
+                        onShareCard = { vm.shareDailyCard(context) },
+                        onAddVrat = vm::addVratEntry,
+                        onToggleVrat = vm::toggleVratEntry,
+                        onDeleteVrat = vm::deleteVratEntry,
+                        onOpenMuhuratTab = { onChangeTab(AppTab.MUHURAT) },
+                        onOpenRashifalTab = { onSetExploreDest(ExploreDestination.RASHIFAL) },
+                        onOpenCalendar = { onSetExploreDest(ExploreDestination.CALENDAR) },
+                        onOpenTemple = { temple ->
+                            onSelectTemple(temple)
+                            onChangeTab(AppTab.TEMPLES)
+                        }
+                    )
+
+                    AppTab.TEMPLES -> TemplesScreen(
+                        selectedTemple = selectedTemple,
+                        onSelectTemple = onSelectTemple,
+                        favoriteIds = favoriteTempleIds,
+                        checklists = templeChecklists,
+                        onToggleFavorite = vm::toggleFavoriteTemple,
+                        onToggleChecklist = vm::toggleChecklistItem,
+                        onAddChecklistItem = vm::addChecklistItem
+                    )
+
+                    AppTab.MUHURAT -> MuhuratScreen(
+                        panchang = panchang,
+                        savedMuhurats = savedMuhurats,
+                        onSaveMuhurat = { window, note ->
+                            vm.saveMuhurat(
+                                dateIso = panchang.date.toString(),
+                                title = window.title,
+                                category = window.category,
+                                timingWindow = window.timingWindow,
+                                tithiName = panchang.tithiName,
+                                nakshatraName = panchang.nakshatraName,
+                                note = note,
+                                reminderEnabled = true
+                            )
+                        },
+                        onDeleteMuhurat = vm::deleteMuhurat
+                    )
+
+                    AppTab.EXPLORE -> ExploreHubScreen(
+                        onNavigate = { dest -> onSetExploreDest(dest) },
+                        onShareDailyCard = { vm.shareDailyCard(context) }
+                    )
+
+                    AppTab.SETTINGS -> SettingsScreen(
+                        prefs = prefs,
+                        isSignedIn = vm.isSignedIn,
+                        userDisplayName = displayName.ifBlank { prefs.displayName },
+                        themeMode = themeMode,
+                        colorTheme = colorTheme,
+                        githubRepoSlug = githubRepoSlug,
+                        language = appLanguage,
+                        onSelectLanguage = vm::updateLanguage,
+                        onGpsDetectCity = { vm.detectCityViaGps(context) },
+                        onSelectThemeMode = onSelectThemeMode,
+                        onSelectColorTheme = onSelectColorTheme,
+                        onCitySelected = vm::updateCity,
+                        onCalendarSystemSelected = vm::updateCalendarSystem,
+                        onUpdateNotificationSettings = vm::updateNotificationSettings,
+                        onSendTestNotification = vm::sendTestNotification,
+                        onToggleAutoUpdate = vm::setAutoUpdateEnabled,
+                        onSaveGithubRepo = vm::saveGithubRepoSlug,
+                        onManualUpdateCheck = vm::checkForUpdatesManually,
+                        onSignInClick = { onSuccess, onError, onCancelled ->
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onAuthSuccess = {
+                                    onSuccess()
+                                    onAuthChanged()
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Signed in. Cloud sync enabled.")
+                                    }
+                                },
+                                onAuthError = onError,
+                                onAuthCancelled = onCancelled
+                            )
+                        },
+                        onSignOut = {
+                            signOutSafely(
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onSignOutComplete = {
+                                    onAuthChanged()
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Signed out. Continuing offline on device.")
+                                    }
+                                }
+                            )
+                        },
+                        onDeleteAccount = {
+                            scope.launch {
+                                vm.deleteAllCloudData()
+                                signOutSafely(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = {
+                                        onAuthChanged()
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Cloud data deleted and signed out.")
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    UpdateResultDialog(
+        state = updateState,
+        onDownloadApk = vm::downloadUpdateApk,
+        onInstallApk = { apkFile -> vm.installDownloadedApk(context, apkFile) },
+        onOpenRelease = { url -> vm.openReleaseUrl(context, url) },
+        onDismiss = vm::dismissUpdateDialog
+    )
+}
