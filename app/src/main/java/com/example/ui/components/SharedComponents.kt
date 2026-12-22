@@ -291,19 +291,15 @@ fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
 @Composable
 fun UpdateResultDialog(
     state: UpdateCheckResult,
-    onDownloadApk: (UpdateCheckResult.UpdateAvailable) -> Unit,
-    onInstallApk: (java.io.File) -> Unit,
     onOpenRelease: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     if (state is UpdateCheckResult.Idle) return
 
     AlertDialog(
-        onDismissRequest = {
-            if (state !is UpdateCheckResult.Downloading) onDismiss()
-        },
+        onDismissRequest = onDismiss,
         icon = {
-            if (state is UpdateCheckResult.Checking || state is UpdateCheckResult.Downloading) {
+            if (state is UpdateCheckResult.Checking) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
             } else {
                 Icon(
@@ -317,8 +313,6 @@ fun UpdateResultDialog(
             val title = when (state) {
                 UpdateCheckResult.Checking -> "Checking GitHub Releases"
                 is UpdateCheckResult.UpdateAvailable -> "Update v${state.latestVersion} Available"
-                is UpdateCheckResult.Downloading -> "Downloading v${state.latestVersion}"
-                is UpdateCheckResult.ReadyToInstall -> "Ready to Install v${state.latestVersion}"
                 is UpdateCheckResult.UpToDate -> "You're Up to Date"
                 is UpdateCheckResult.NotConfigured -> "Connect GitHub Releases"
                 is UpdateCheckResult.Error -> "Update Notice"
@@ -327,95 +321,64 @@ fun UpdateResultDialog(
             Text(title, style = MaterialTheme.typography.headlineSmall)
         },
         text = {
-            when (state) {
-                UpdateCheckResult.Checking -> Text("Querying GitHub Releases securely over HTTPS…")
-                is UpdateCheckResult.UpdateAvailable -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Installed: v${state.currentVersion}  →  Latest: v${state.latestVersion}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (state.apkSizeBytes != null && state.apkSizeBytes > 0L) {
-                        val mb = state.apkSizeBytes / (1024f * 1024f)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (state) {
+                    UpdateCheckResult.Checking -> Text("Querying GitHub Releases securely over HTTPS…")
+                    is UpdateCheckResult.UpdateAvailable -> {
                         Text(
-                            text = "Signed APK: %.1f MB".format(mb),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Installed: v${state.currentVersion}  →  Latest: v${state.latestVersion}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
                         )
+                        if (state.apkSizeBytes != null && state.apkSizeBytes > 0L) {
+                            val mb = state.apkSizeBytes / (1024f * 1024f)
+                            Text(
+                                text = "Signed Release APK: %.1f MB (opens in browser)".format(mb),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(state.releaseNotes, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(state.releaseNotes, style = MaterialTheme.typography.bodySmall)
+                    is UpdateCheckResult.UpToDate -> Text(state.checkedAtLabel)
+                    is UpdateCheckResult.NotConfigured -> Text(state.message)
+                    is UpdateCheckResult.Error -> Text(state.message)
+                    UpdateCheckResult.Idle -> Unit
                 }
-                is UpdateCheckResult.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val pct = (state.progress * 100).toInt().coerceIn(0, 100)
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { state.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(50))
-                    )
-                    Text(
-                        text = "$pct% downloaded • Verifying package integrity automatically…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+
+                if (state !is UpdateCheckResult.Checking) {
+                    AdsterraBanner(placementTag = "update_dialog_download")
                 }
-                is UpdateCheckResult.ReadyToInstall -> Text(
-                    "Package verified against your app ID and version. Tap Install Update to upgrade cleanly over your installed version (requires matching signing key)."
-                )
-                is UpdateCheckResult.UpToDate -> Text(state.checkedAtLabel)
-                is UpdateCheckResult.NotConfigured -> Text(state.message)
-                is UpdateCheckResult.Error -> Text(state.message)
-                UpdateCheckResult.Idle -> Unit
             }
         },
         confirmButton = {
             when (state) {
                 is UpdateCheckResult.UpdateAvailable -> {
-                    if (state.apkDownloadUrl != null) {
-                        Button(
-                            onClick = { onDownloadApk(state) },
-                            modifier = Modifier.testTag("download_install_apk_button")
-                        ) {
-                            Text("Download & Install")
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                onOpenRelease(state.releaseUrl)
-                                onDismiss()
-                            },
-                            modifier = Modifier.testTag("open_release_button")
-                        ) {
-                            Text("View Release")
-                        }
-                    }
-                }
-                is UpdateCheckResult.ReadyToInstall -> {
+                    val targetUrl = state.apkDownloadUrl ?: state.releaseUrl
                     Button(
-                        onClick = { onInstallApk(state.apkFile) },
-                        modifier = Modifier.testTag("install_apk_now_button")
+                        onClick = {
+                            onOpenRelease(targetUrl)
+                            onDismiss()
+                        },
+                        modifier = Modifier.testTag("download_release_browser_button")
                     ) {
-                        Text("Install Update")
+                        Text(if (state.apkDownloadUrl != null) "Download APK" else "View Release")
                     }
                 }
-                is UpdateCheckResult.Downloading -> Unit
                 else -> TextButton(onClick = onDismiss) { Text("OK") }
             }
         },
         dismissButton = {
-            when (state) {
-                is UpdateCheckResult.UpdateAvailable -> {
-                    TextButton(onClick = {
+            if (state is UpdateCheckResult.UpdateAvailable) {
+                TextButton(
+                    onClick = {
                         onOpenRelease(state.releaseUrl)
-                    }) {
-                        Text("GitHub Page")
-                    }
+                        onDismiss()
+                    },
+                    modifier = Modifier.testTag("open_release_page_button")
+                ) {
+                    Text("Release Notes")
                 }
-                is UpdateCheckResult.ReadyToInstall -> {
-                    TextButton(onClick = onDismiss) { Text("Later") }
-                }
-                else -> Unit
             }
         }
     )

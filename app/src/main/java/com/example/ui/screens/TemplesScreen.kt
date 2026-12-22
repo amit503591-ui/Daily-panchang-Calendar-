@@ -81,10 +81,14 @@ import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TempleMapCard
+import com.example.ui.components.YouTubeLiveDarshanPlayer
 import com.example.ui.theme.CelestialIndigo
 import com.example.ui.theme.GoldLight
 
-private val TEMPLE_FILTERS = listOf("All", "Favorites", "Jyotirlinga", "Char Dham", "Vaishnava", "Shakti", "Surya")
+private val TEMPLE_FILTERS = listOf(
+    "All", "Favorites", "Jyotirlinga", "Char Dham", "Vaishnava", "Shakti",
+    "Ashtavinayak", "Ganesha", "Pancha Bhoota", "Hanuman", "Surya", "Navagraha", "UNESCO"
+)
 
 @Composable
 fun TemplesScreen(
@@ -94,7 +98,8 @@ fun TemplesScreen(
     checklists: Map<String, List<TempleTripChecklistItem>> = emptyMap(),
     onToggleFavorite: (String) -> Unit = {},
     onToggleChecklist: (templeId: String, itemId: String, checked: Boolean) -> Unit = { _, _, _ -> },
-    onAddChecklistItem: (templeId: String, label: String) -> Unit = { _, _ -> }
+    onAddChecklistItem: (templeId: String, label: String) -> Unit = { _, _ -> },
+    onOpenLiveDarshan: () -> Unit = {}
 ) {
     if (selectedTemple != null) {
         BackHandler { onSelectTemple(null) }
@@ -140,12 +145,12 @@ fun TemplesScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Sacred Temples",
+                    text = "Sacred Temples (${TempleCatalog.ALL.size})",
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Explore iconic shrines, pilgrimage map, live darshan & trip checklist",
+                    text = "Explore ${TempleCatalog.ALL.size}+ shrines, live YouTube darshan, map & checklists",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -191,8 +196,15 @@ fun TemplesScreen(
                     selected = showMapView,
                     onClick = { showMapView = true },
                     leadingIcon = { Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Pilgrimage Map") },
+                    label = { Text("Map") },
                     modifier = Modifier.testTag("temple_view_map")
+                )
+                FilterChip(
+                    selected = false,
+                    onClick = onOpenLiveDarshan,
+                    leadingIcon = { Icon(Icons.Rounded.LiveTv, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Live Darshan") },
+                    modifier = Modifier.testTag("temple_open_live_darshan")
                 )
             }
         }
@@ -601,6 +613,20 @@ private fun TempleDetailScreen(
                     icon = Icons.Rounded.WbSunny,
                     title = "Best Time to Visit",
                     body = temple.bestTimeToVisit
+                )
+
+                // Embedded YouTube Live Darshan Player
+                SectionHeader(
+                    title = "Live Darshan Stream",
+                    subtitle = if (temple.youtubeLiveChannelId.isNotBlank()) "Play official embedded broadcast below"
+                    else "Official YouTube live feed & darshan search"
+                )
+                YouTubeLiveDarshanPlayer(
+                    title = temple.name,
+                    subtitle = "${temple.city}, ${temple.state} • ${temple.deity}",
+                    channelId = temple.youtubeLiveChannelId.ifBlank { null },
+                    fallbackYouTubeUrl = temple.youtubeLiveUrl,
+                    autoStart = false
                 )
 
                 AdsterraBanner(placementTag = "temple_detail_mid")

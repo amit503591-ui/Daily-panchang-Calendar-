@@ -22,7 +22,9 @@ data class SacredTemple(
     val nearestTransit: String,
     val facts: List<String>,
     val instructions: List<String>,
-    val officialPortalUrl: String = ""
+    val officialPortalUrl: String = "",
+    val youtubeLiveChannelId: String = "",
+    val youtubeLiveUrl: String = ""
 )
 
 object TempleCatalog {
@@ -56,7 +58,8 @@ object TempleCatalog {
                 "Carry a valid government photo ID if booking Sugam Darshan or Mangala Aarti online.",
                 "Arrive 45–60 minutes early for Aarti slots and avoid carrying large backpacks."
             ),
-            officialPortalUrl = "https://www.shrikashivishwanath.org/"
+            officialPortalUrl = "https://www.shrikashivishwanath.org/",
+            youtubeLiveUrl = "https://www.youtube.com/@ShreeKashiVishwanathMandir/live"
         ),
         SacredTemple(
             id = "kedarnath",
@@ -118,7 +121,9 @@ object TempleCatalog {
                 "Bring the exact original government photo ID used during online TTD ticket booking.",
                 "Allow 3–6 hours inside the complex even with timed tickets; follow TTD official websites only to avoid touts."
             ),
-            officialPortalUrl = "https://ttdevasthanams.ap.gov.in/"
+            officialPortalUrl = "https://ttdevasthanams.ap.gov.in/",
+            youtubeLiveChannelId = "UCS2Y83GD-fc7qqgNW5uj41g",
+            youtubeLiveUrl = "https://www.youtube.com/@svbcttd/live"
         ),
         SacredTemple(
             id = "meenakshi",
@@ -180,7 +185,8 @@ object TempleCatalog {
                 "Follow marked seafront promenade barriers; swimming is not permitted along the temple rocks.",
                 "Visit nearby Bhalka Tirth and Triveni Sangam in the same half-day itinerary."
             ),
-            officialPortalUrl = "https://somnath.org/"
+            officialPortalUrl = "https://somnath.org/",
+            youtubeLiveUrl = "https://www.youtube.com/@SomnathTempleOfficialChannel/live"
         ),
         SacredTemple(
             id = "konark",
@@ -242,7 +248,8 @@ object TempleCatalog {
                 "Deposit phones and smart devices before security checkpoints outside the sanctum zone.",
                 "Plan an evening stroll through Mahakal Lok corridor right after twilight lighting."
             ),
-            officialPortalUrl = "https://shrimahakaleshwar.com/"
+            officialPortalUrl = "https://shrimahakaleshwar.com/",
+            youtubeLiveUrl = "https://www.youtube.com/@shrimahakaleshwarjyotirlingamm/live"
         ),
         SacredTemple(
             id = "jagannath",
@@ -275,5 +282,10 @@ object TempleCatalog {
             ),
             officialPortalUrl = "https://shreejagannatha.in/"
         )
-    )
+    ) + TempleCatalogExtended.TEMPLES
+
+    /** Curated temples with verified official YouTube Live Darshan channels/streams. */
+    val LIVE_DARSHAN_TEMPLES: List<SacredTemple> = ALL.filter {
+        it.youtubeLiveChannelId.isNotBlank() || it.youtubeLiveUrl.isNotBlank()
+    }
 }

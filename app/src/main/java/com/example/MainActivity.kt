@@ -73,6 +73,7 @@ import com.example.ui.screens.EventMuhuratFinderScreen
 import com.example.ui.screens.ExploreDestination
 import com.example.ui.screens.ExploreHubScreen
 import com.example.ui.screens.KundaliScreen
+import com.example.ui.screens.LiveDarshanScreen
 import com.example.ui.screens.MuhuratScreen
 import com.example.ui.screens.RashifalScreen
 import com.example.ui.screens.RemindersScreen
@@ -224,6 +225,7 @@ private fun PanchangShell(
     )
 
     val panchang by vm.dailyPanchang.collectAsStateWithLifecycle()
+    val todayPanchang by vm.todayPanchang.collectAsStateWithLifecycle()
     val prefs by vm.activePrefs.collectAsStateWithLifecycle()
     val visibleMonth by vm.visibleMonth.collectAsStateWithLifecycle()
     val selectedDate by vm.selectedDate.collectAsStateWithLifecycle()
@@ -302,6 +304,7 @@ private fun PanchangShell(
         ) {
             if (activeExploreDest != null) {
                 val subTitle = when (activeExploreDest) {
+                    ExploreDestination.LIVE_DARSHAN -> "Live Temple Darshan"
                     ExploreDestination.RASHIFAL -> "Daily Rashifal"
                     ExploreDestination.KUNDALI -> "Kundali & Gun Milan"
                     ExploreDestination.DEVOTIONAL -> "Devotional & Jaap Mala"
@@ -323,6 +326,14 @@ private fun PanchangShell(
                             }
                         )
                         when (activeExploreDest) {
+                            ExploreDestination.LIVE_DARSHAN -> LiveDarshanScreen(
+                                onOpenTempleDetail = { temple ->
+                                    onSetExploreDest(null)
+                                    onSelectTemple(temple)
+                                    onChangeTab(AppTab.TEMPLES)
+                                }
+                            )
+
                             ExploreDestination.RASHIFAL -> RashifalScreen(
                                 rashifal = rashifal,
                                 defaultRashi = Rashi.fromCode(prefs.selectedRashi),
@@ -379,6 +390,8 @@ private fun PanchangShell(
                                 visibleMonth = visibleMonth,
                                 selectedDate = selectedDate,
                                 selectedPanchang = panchang,
+                                todayPanchang = todayPanchang,
+                                vratEntries = vratEntries,
                                 monthFestivals = monthFestivals,
                                 onPrevMonth = { vm.shiftMonth(-1) },
                                 onNextMonth = { vm.shiftMonth(1) },
@@ -389,8 +402,8 @@ private fun PanchangShell(
                                         title = fest.name,
                                         category = MuhuratCategory.FESTIVAL,
                                         timingWindow = "All Day",
-                                        tithiName = panchang.tithiName,
-                                        nakshatraName = panchang.nakshatraName,
+                                        tithiName = todayPanchang.tithiName,
+                                        nakshatraName = todayPanchang.nakshatraName,
                                         note = fest.subtitle,
                                         reminderEnabled = true
                                     )
@@ -430,7 +443,8 @@ private fun PanchangShell(
                         checklists = templeChecklists,
                         onToggleFavorite = vm::toggleFavoriteTemple,
                         onToggleChecklist = vm::toggleChecklistItem,
-                        onAddChecklistItem = vm::addChecklistItem
+                        onAddChecklistItem = vm::addChecklistItem,
+                        onOpenLiveDarshan = { onSetExploreDest(ExploreDestination.LIVE_DARSHAN) }
                     )
 
                     AppTab.MUHURAT -> MuhuratScreen(
@@ -475,6 +489,7 @@ private fun PanchangShell(
                         onToggleAutoUpdate = vm::setAutoUpdateEnabled,
                         onSaveGithubRepo = vm::saveGithubRepoSlug,
                         onManualUpdateCheck = vm::checkForUpdatesManually,
+                        onOpenReleasesPage = { vm.openLatestReleasesPage(context) },
                         onSignInClick = { onSuccess, onError, onCancelled ->
                             onGoogleSignInClicked(
                                 context = context,
@@ -526,8 +541,6 @@ private fun PanchangShell(
 
     UpdateResultDialog(
         state = updateState,
-        onDownloadApk = vm::downloadUpdateApk,
-        onInstallApk = { apkFile -> vm.installDownloadedApk(context, apkFile) },
         onOpenRelease = { url -> vm.openReleaseUrl(context, url) },
         onDismiss = vm::dismissUpdateDialog
     )

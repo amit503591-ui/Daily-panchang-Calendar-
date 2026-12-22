@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Share
@@ -40,6 +41,7 @@ import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.SectionHeader
 
 enum class ExploreDestination {
+    LIVE_DARSHAN,
     RASHIFAL,
     KUNDALI,
     DEVOTIONAL,
@@ -65,6 +67,15 @@ fun ExploreHubScreen(
             )
         }
 
+        item {
+            HubCard(
+                icon = Icons.Rounded.LiveTv,
+                title = "Live Temple Darshan",
+                subtitle = "Embedded YouTube live streams from official temple channels",
+                tag = "explore_live_darshan",
+                onClick = { onNavigate(ExploreDestination.LIVE_DARSHAN) }
+            )
+        }
         item {
             HubCard(
                 icon = Icons.Rounded.AutoAwesome,

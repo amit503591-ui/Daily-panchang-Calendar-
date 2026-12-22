@@ -43,6 +43,17 @@ import com.example.R
 
 private const val ADSTERRA_KEY = "4cb4dd95ecfd628476c9ae184274fbca"
 private const val ADSTERRA_SCRIPT_URL = "https://bicea.org/22/$ADSTERRA_KEY"
+private const val TAG_WEBVIEW_DESTROYED = "ad_webview_destroyed"
+
+/**
+ * Session-wide guard: if Chromium's renderer process dies once on a memory-constrained device
+ * or emulator, pause spawning further ad WebViews for the rest of the session instead of
+ * crash-looping the renderer.
+ */
+private object AdsterraRuntimeState {
+    @Volatile
+    var rendererCrashed: Boolean = false
+}
 
 private val ADSTERRA_HTML = """
 <!DOCTYPE html>
@@ -79,6 +90,8 @@ private val ADSTERRA_HTML = """
 """.trimIndent()
 
 private fun destroyWebViewSafely(view: WebView, rendererAlive: Boolean = true) {
+    if (view.tag == TAG_WEBVIEW_DESTROYED) return
+    view.tag = TAG_WEBVIEW_DESTROYED
     runCatching {
         if (rendererAlive) {
             view.stopLoading()
@@ -105,7 +118,7 @@ fun AdsterraBanner(
     placementTag: String,
     modifier: Modifier = Modifier
 ) {
-    var loadFailed by remember(placementTag) { mutableStateOf(false) }
+    var loadFailed by remember(placementTag) { mutableStateOf(AdsterraRuntimeState.rendererCrashed) }
 
     Surface(
         modifier = modifier
@@ -157,7 +170,7 @@ fun AdsterraBanner(
                     .height(50.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (loadFailed) {
+                if (loadFailed || AdsterraRuntimeState.rendererCrashed) {
                     Text(
                         text = stringResource(R.string.ad_unavailable),
                         style = MaterialTheme.typography.bodySmall,
@@ -173,14 +186,13 @@ fun AdsterraBanner(
                                         ViewGroup.LayoutParams.MATCH_PARENT
                                     )
                                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                                    // Avoid allocating dedicated EGL/GPU surfaces per small banner
-                                    // inside LazyColumn lists, which can exhaust emulator renderer memory.
-                                    setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                                     isVerticalScrollBarEnabled = false
                                     isHorizontalScrollBarEnabled = false
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        // Keep normal priority while visible so LMKD does not kill
+                                        // the renderer mid-render; waive only when not visible.
                                         setRendererPriorityPolicy(
-                                            WebView.RENDERER_PRIORITY_WAIVED,
+                                            WebView.RENDERER_PRIORITY_IMPORTANT,
                                             true
                                         )
                                     }
@@ -231,8 +243,9 @@ fun AdsterraBanner(
                                             view: WebView?,
                                             detail: RenderProcessGoneDetail?
                                         ): Boolean {
-                                            // Prevent the host app process from terminating if the
-                                            // Chromium renderer crashes or is killed by the OS.
+                                            // Prevent the host app process from terminating and
+                                            // avoid spawning more WebViews after a renderer crash.
+                                            AdsterraRuntimeState.rendererCrashed = true
                                             view?.let { destroyWebViewSafely(it, rendererAlive = false) }
                                             loadFailed = true
                                             return true
@@ -253,7 +266,10 @@ fun AdsterraBanner(
                         },
                         onRelease = { view ->
                             if (view is WebView) {
-                                destroyWebViewSafely(view)
+                                destroyWebViewSafely(
+                                    view,
+                                    rendererAlive = !AdsterraRuntimeState.rendererCrashed
+                                )
                             }
                         },
                         modifier = Modifier

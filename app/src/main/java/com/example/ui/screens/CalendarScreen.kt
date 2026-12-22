@@ -23,7 +23,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.DailyPanchang
 import com.example.data.model.MuhuratCategory
 import com.example.data.model.VedicFestival
+import com.example.data.model.VratEntry
+import java.time.DayOfWeek
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
@@ -64,9 +69,16 @@ fun CalendarScreen(
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSelectDate: (LocalDate) -> Unit,
-    onBookmarkFestival: (VedicFestival) -> Unit
+    onBookmarkFestival: (VedicFestival) -> Unit,
+    todayPanchang: DailyPanchang = selectedPanchang,
+    vratEntries: List<VratEntry> = emptyList()
 ) {
     val today = remember { LocalDate.now() }
+    val todayLoggedVrats = remember(vratEntries, today) {
+        val iso = today.toString()
+        vratEntries.filter { it.dateIso == iso }
+    }
+    val weeklyVrat = remember(today) { weeklyVratFor(today.dayOfWeek) }
     val festivalDays = remember(monthFestivals) {
         monthFestivals.groupBy { it.date }
     }
@@ -88,6 +100,19 @@ fun CalendarScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Today's Vrat & Observances Card
+        item {
+            TodayVratCard(
+                today = today,
+                todayPanchang = todayPanchang,
+                weeklyVrat = weeklyVrat,
+                loggedVrats = todayLoggedVrats,
+                isViewingToday = selectedDate == today && visibleMonth == YearMonth.from(today),
+                onJumpToday = { onSelectDate(today) },
+                onBookmarkTodayVrat = { fest -> onBookmarkFestival(fest) }
+            )
+        }
+
         // Month Switcher Header
         item {
             Surface(
@@ -365,5 +390,215 @@ fun CalendarScreen(
         }
 
         item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+private data class WeeklyVratGuide(
+    val title: String,
+    val deity: String,
+    val observance: String
+)
+
+private fun weeklyVratFor(dayOfWeek: DayOfWeek): WeeklyVratGuide = when (dayOfWeek) {
+    DayOfWeek.MONDAY -> WeeklyVratGuide("Somwar Vrat", "Lord Shiva", "Milk/water abhishek, Bilva leaves & Om Namah Shivaya")
+    DayOfWeek.TUESDAY -> WeeklyVratGuide("Mangalwar Vrat", "Lord Hanuman", "Hanuman Chalisa recitation, red flowers & sattvik meal")
+    DayOfWeek.WEDNESDAY -> WeeklyVratGuide("Budhwar Vrat", "Lord Ganesha & Budh", "Durva grass offering & green moong charity")
+    DayOfWeek.THURSDAY -> WeeklyVratGuide("Guruwar Vrat", "Lord Vishnu & Brihaspati", "Yellow attire, chana dal offering & Vishnu Sahasranama")
+    DayOfWeek.FRIDAY -> WeeklyVratGuide("Shukrawar Vrat", "Maa Lakshmi & Santoshi Mata", "Evening ghee diya, kheer offering & gratitude")
+    DayOfWeek.SATURDAY -> WeeklyVratGuide("Shaniwar Vrat", "Lord Shani & Hanuman", "Sesame oil lamp, Sundarkand & service to the needy")
+    DayOfWeek.SUNDAY -> WeeklyVratGuide("Raviwar Vrat", "Lord Surya Dev", "Morning Arghya to the rising Sun & Aditya Hridaya Stotram")
+}
+
+@Composable
+private fun TodayVratCard(
+    today: LocalDate,
+    todayPanchang: DailyPanchang,
+    weeklyVrat: WeeklyVratGuide,
+    loggedVrats: List<VratEntry>,
+    isViewingToday: Boolean,
+    onJumpToday: () -> Unit,
+    onBookmarkTodayVrat: (VedicFestival) -> Unit
+) {
+    val primaryLunarVrat = todayPanchang.festivals.firstOrNull()
+    val dateLabel = today.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale.US))
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("calendar_today_vrat_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WbSunny,
+                        contentDescription = null,
+                        tint = SacredSaffron,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Today's Vrat",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                if (!isViewingToday) {
+                    TextButton(
+                        onClick = onJumpToday,
+                        modifier = Modifier.testTag("calendar_jump_today_button")
+                    ) {
+                        Icon(Icons.Rounded.Today, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text("Today")
+                    }
+                } else {
+                    StatusPill(
+                        text = todayPanchang.paksha,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+
+            Text(
+                text = "$dateLabel  •  ${todayPanchang.tithiName}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            if (primaryLunarVrat != null) {
+                todayPanchang.festivals.forEach { fest ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, SacredSaffron.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = fest.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = fest.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = { onBookmarkTodayVrat(fest) },
+                                modifier = Modifier.testTag("calendar_bookmark_today_vrat")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BookmarkAdd,
+                                    contentDescription = "Save today's vrat reminder",
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${weeklyVrat.title} • ${weeklyVrat.deity}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = weeklyVrat.observance,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                onBookmarkTodayVrat(
+                                    VedicFestival(
+                                        date = today,
+                                        name = weeklyVrat.title,
+                                        subtitle = "${weeklyVrat.deity} • ${weeklyVrat.observance}",
+                                        major = false
+                                    )
+                                )
+                            },
+                            modifier = Modifier.testTag("calendar_bookmark_weekly_vrat")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BookmarkAdd,
+                                contentDescription = "Save weekly vrat reminder",
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (loggedVrats.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Your Logged Sankalpa Today",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    loggedVrats.forEach { entry ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = if (entry.completed) MaterialTheme.colorScheme.tertiary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (entry.sankalpa.isNotBlank()) "${entry.vratTitle} — ${entry.sankalpa}"
+                                else entry.vratTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

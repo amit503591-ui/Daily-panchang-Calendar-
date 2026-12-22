@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,7 +71,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
@@ -107,6 +108,7 @@ fun SettingsScreen(
     onToggleAutoUpdate: (Boolean) -> Unit,
     onSaveGithubRepo: (String) -> Unit,
     onManualUpdateCheck: () -> Unit,
+    onOpenReleasesPage: () -> Unit = {},
     onSignInClick: (onSuccess: () -> Unit, onError: (String) -> Unit, onCancelled: () -> Unit) -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
@@ -620,7 +622,8 @@ fun SettingsScreen(
                                     false
                                 ).show()
                             }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 8.dp)
+                            .heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -663,11 +666,11 @@ fun SettingsScreen(
         // Adsterra Banner inside Settings
         item { AdsterraBanner(placementTag = "settings_mid") }
 
-        // App Updates (GitHub Releases APK Download & Install-Over)
+        // App Updates (Google Play compliant GitHub Releases Check & Browser Download)
         item {
             SectionHeader(
-                title = "GitHub Release Auto-Updater",
-                subtitle = "Downloads signed APKs & upgrades over your installed version"
+                title = "GitHub Release Updates",
+                subtitle = "Checks GitHub Releases over HTTPS & opens downloads in your browser"
             )
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -724,10 +727,12 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "Tip: Keep the same signing keystore secrets in GitHub Actions so newer APKs install seamlessly over the previous version without uninstalling.",
+                        text = "Tip: Keep the same signing keystore secrets in GitHub Actions so newer signed APKs upgrade seamlessly over your installed version.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    AdsterraBanner(placementTag = "settings_download")
 
                     Button(
                         onClick = {
@@ -742,7 +747,23 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Check & Install Updates")
+                        Text("Check for Updates")
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (repoDraft.trim() != githubRepoSlug) {
+                                onSaveGithubRepo(repoDraft)
+                            }
+                            onOpenReleasesPage()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("download_latest_release_button")
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Download Latest Release (GitHub)")
                     }
                 }
             }
@@ -786,6 +807,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { showPrivacyDialog = true }
+                            .heightIn(min = 48.dp)
                             .padding(vertical = 10.dp)
                             .testTag("settings_privacy_row"),
                         verticalAlignment = Alignment.CenterVertically

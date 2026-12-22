@@ -436,6 +436,10 @@ object PanchangCalculator {
             14 -> list += VedicFestival(date, "$monthName Purnima", "Full moon • Satyanarayan Puja & Charity", true)
             29 -> list += VedicFestival(date, "$monthName Amavasya", "New moon • Tarpan & Ancestral Prayers", true)
             12, 27 -> list += VedicFestival(date, "Pradosh Vrat", "Twilight worship of Lord Shiva", false)
+            13, 28 -> list += VedicFestival(date, "Masik Shivaratri Vrat", "Monthly night vigil & Shiva abhishek", false)
+            7 -> list += VedicFestival(date, "Masik Durgashtami Vrat", "Worship of Maa Durga & Shakti", false)
+            22 -> list += VedicFestival(date, "Kalashtami Vrat", "Sacred to Lord Kal Bhairav", false)
+            5 -> list += VedicFestival(date, "Skanda Shashti Vrat", "Shukla Shashti • Lord Murugan worship", false)
             18 -> list += VedicFestival(date, "Sankashti Chaturthi", "Moonrise puja to Lord Ganesha", false)
             3 -> list += VedicFestival(date, "Vinayaka Chaturthi", "Shukla Chaturthi Ganesha worship", false)
         }

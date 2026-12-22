@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.calc.PanchangCalculator
 import com.example.data.calc.RashifalEngine
 import com.example.data.location.LocationHelper
@@ -174,6 +175,17 @@ class PanchangViewModel(
         val system = CalendarSystem.entries.firstOrNull { it.name == prefs.calendarSystem }
             ?: CalendarSystem.PURNIMANTA
         PanchangCalculator.calculate(date, city, system)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        initialValue = PanchangCalculator.calculate(LocalDate.now())
+    )
+
+    val todayPanchang: StateFlow<DailyPanchang> = activePrefs.map { prefs ->
+        val city = CityLocation.findByName(prefs.selectedCity)
+        val system = CalendarSystem.entries.firstOrNull { it.name == prefs.calendarSystem }
+            ?: CalendarSystem.PURNIMANTA
+        PanchangCalculator.calculate(LocalDate.now(), city, system)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -476,48 +488,34 @@ class PanchangViewModel(
         }
     }
 
+    private val defaultGithubRepo: String = appContext.getString(R.string.github_releases_repo).trim()
+
     val githubRepoSlug: StateFlow<String> = localPrefs.githubRepoSlug
+        .map { stored -> stored.trim().ifBlank { defaultGithubRepo } }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-            initialValue = ""
+            initialValue = defaultGithubRepo
         )
 
     fun saveGithubRepoSlug(slug: String) {
         viewModelScope.launch {
             localPrefs.setGithubRepoSlug(slug)
             _messages.tryEmit(
-                if (slug.isBlank()) "GitHub release repo cleared."
-                else "Release repo saved: $slug"
+                if (slug.isBlank()) "Reset to default repo: $defaultGithubRepo"
+                else "Release repo saved: ${slug.trim()}"
             )
         }
     }
 
     fun checkForUpdatesManually() {
-        if (_updateState.value is UpdateCheckResult.Checking || _updateState.value is UpdateCheckResult.Downloading) return
+        if (_updateState.value is UpdateCheckResult.Checking) return
         viewModelScope.launch {
             _updateState.value = UpdateCheckResult.Checking
             val savedSlug = localPrefs.githubRepoSlug.first()
             val res = updateChecker.checkForUpdates(overrideRepoSlug = savedSlug)
             localPrefs.setLastUpdateCheckMs(System.currentTimeMillis())
             _updateState.value = res
-        }
-    }
-
-    fun downloadUpdateApk(info: UpdateCheckResult.UpdateAvailable) {
-        viewModelScope.launch {
-            _updateState.value = UpdateCheckResult.Downloading(info.latestVersion, 0f)
-            val result = updateChecker.downloadAndVerifyApk(info) { progress ->
-                _updateState.value = UpdateCheckResult.Downloading(info.latestVersion, progress)
-            }
-            _updateState.value = result
-        }
-    }
-
-    fun installDownloadedApk(context: Context, apkFile: java.io.File) {
-        val notice = updateChecker.launchApkInstaller(context, apkFile)
-        if (notice != null) {
-            _messages.tryEmit(notice)
         }
     }
 
@@ -529,6 +527,11 @@ class PanchangViewModel(
         if (!updateChecker.openSafeReleasePage(context, url)) {
             _messages.tryEmit("Unable to open release link.")
         }
+    }
+
+    fun openLatestReleasesPage(context: Context) {
+        val url = updateChecker.getReleasesPageUrl(overrideRepoSlug = githubRepoSlug.value)
+        openReleaseUrl(context, url)
     }
 
     fun saveMuhurat(

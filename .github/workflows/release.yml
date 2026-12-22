@@ -143,8 +143,10 @@ jobs:
             Automated signed release built via GitHub Actions.
             - **Signing Mode**: `${{ steps.keystore.outputs.signing_mode }}`
             - **Includes**: Signed Release APK & Google Play App Bundle (`.aab`)
-            - *Tip*: Configure `KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` repository secrets for persistent Google Play upgrade signatures.
+            - **Play Compliance**: No `REQUEST_INSTALL_PACKAGES` permission; updates open safely via HTTPS in the browser.
+            - *Tip*: Configure `KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` repository secrets for persistent upgrade signatures.
           files: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
+          fail_on_unmatched_files: true
           generate_release_notes: true
