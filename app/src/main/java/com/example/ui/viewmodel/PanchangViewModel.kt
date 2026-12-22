@@ -54,11 +54,30 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 
+import androidx.compose.runtime.Immutable
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
     data class Error(val message: String) : UiState<Nothing>
 }
+
+@Immutable
+data class JaapUiState(
+    val totalCount: Int = 0,
+    val completedMalas: Int = 0,
+    val target: Int = 108,
+    val streakDays: Int = 0,
+    val selectedMantraId: String = "om_namah_shivaya"
+)
+
+@Immutable
+data class ReadingPlanUiState(
+    val ramayanPlanDays: Int = 9,
+    val ramayanCompletedDays: Set<Int> = emptySet(),
+    val sunderkandPlanDays: Int = 1,
+    val sunderkandCompletedDays: Set<Int> = emptySet()
+)
 
 /**
  * Manages offline-first Vedic Panchang calculations, reminders, bookmarks, vrat notes,
@@ -75,6 +94,26 @@ class PanchangViewModel(
 
     private val _visibleMonth = MutableStateFlow(YearMonth.now())
     val visibleMonth: StateFlow<YearMonth> = _visibleMonth.asStateFlow()
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val shareDir = java.io.File(appContext.cacheDir, "shares")
+                val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+                shareDir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.lastModified() < cutoff) file.delete()
+                }
+            }
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            runCatching {
+                val saved = localPrefs.readNotificationSettings()
+                val city = CityLocation.findByName(saved.cityName)
+                val now = LocalDate.now()
+                PanchangCalculator.getFestivalsForMonth(now.year, now.monthValue, city)
+            }
+        }
+    }
 
     private val _selectedRashifalRashi = MutableStateFlow<Rashi?>(null)
 
@@ -260,17 +299,24 @@ class PanchangViewModel(
     val customReminders: StateFlow<List<CustomReminder>> = localPrefs.customReminders
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-    val jaapTotalCount: StateFlow<Int> = localPrefs.jaapTotalCount
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
-
-    val jaapCompletedMalas: StateFlow<Int> = localPrefs.jaapCompletedMalas
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
-
-    val selectedMantraId: StateFlow<String> = localPrefs.selectedMantraId
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), "om_namah_shivaya")
+    val jaapState: StateFlow<JaapUiState> = combine(
+        localPrefs.jaapTotalCount,
+        localPrefs.jaapCompletedMalas,
+        localPrefs.jaapTarget,
+        localPrefs.jaapStreakDays,
+        localPrefs.selectedMantraId
+    ) { total, malas, target, streak, mantra ->
+        JaapUiState(
+            totalCount = total,
+            completedMalas = malas,
+            target = target,
+            streakDays = streak,
+            selectedMantraId = mantra
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), JaapUiState())
 
     val adsEnabled: StateFlow<Boolean> = localPrefs.adsEnabled
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
     val consentDecided: StateFlow<Boolean> = localPrefs.consentDecided
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
@@ -284,12 +330,6 @@ class PanchangViewModel(
     val birthNakshatraIndex: StateFlow<Int> = localPrefs.birthNakshatraIndex
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
 
-    val jaapTarget: StateFlow<Int> = localPrefs.jaapTarget
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 108)
-
-    val jaapStreakDays: StateFlow<Int> = localPrefs.jaapStreakDays
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
-
     val familyProfiles: StateFlow<List<FamilyProfile>> = localPrefs.familyProfiles
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
@@ -299,17 +339,19 @@ class PanchangViewModel(
     val templeVisits: StateFlow<List<TempleVisitLog>> = localPrefs.templeVisits
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-    val ramayanPlanDays: StateFlow<Int> = localPrefs.ramayanPlanDays
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 9)
-
-    val ramayanCompletedDays: StateFlow<Set<Int>> = localPrefs.ramayanCompletedDays
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
-
-    val sunderkandPlanDays: StateFlow<Int> = localPrefs.sunderkandPlanDays
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 1)
-
-    val sunderkandCompletedDays: StateFlow<Set<Int>> = localPrefs.sunderkandCompletedDays
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+    val readingPlanState: StateFlow<ReadingPlanUiState> = combine(
+        localPrefs.ramayanPlanDays,
+        localPrefs.ramayanCompletedDays,
+        localPrefs.sunderkandPlanDays,
+        localPrefs.sunderkandCompletedDays
+    ) { rPlan, rDone, sPlan, sDone ->
+        ReadingPlanUiState(
+            ramayanPlanDays = rPlan,
+            ramayanCompletedDays = rDone,
+            sunderkandPlanDays = sPlan,
+            sunderkandCompletedDays = sDone
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ReadingPlanUiState())
 
     val useDevanagariNumerals: StateFlow<Boolean> = localPrefs.useDevanagariNumerals
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)

@@ -164,7 +164,7 @@ class LocalPrefsStore(private val context: Context) {
     }
 
     val adsEnabled: Flow<Boolean> = context.panchangDataStore.data.map { prefs ->
-        prefs[keyAdsEnabled] ?: true
+        prefs[keyAdsEnabled] ?: false
     }
 
     val consentDecided: Flow<Boolean> = context.panchangDataStore.data.map { prefs ->

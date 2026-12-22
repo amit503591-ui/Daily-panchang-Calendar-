@@ -198,4 +198,21 @@ object PanchangShareHelper {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         })
     }
+
+    /**
+     * Removes temporary share cards and `.ics` calendar exports from `cache/shares/`
+     * and returns the total number of bytes reclaimed.
+     */
+    fun clearShareCache(context: Context): Long {
+        val shareDir = File(context.cacheDir, "shares")
+        if (!shareDir.exists()) return 0L
+        var freed = 0L
+        shareDir.listFiles()?.forEach { file ->
+            if (file.isFile) {
+                val len = file.length()
+                if (file.delete()) freed += len
+            }
+        }
+        return freed
+    }
 }

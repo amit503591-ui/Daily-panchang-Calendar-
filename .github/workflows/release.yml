@@ -213,6 +213,28 @@ jobs:
             jarsigner -verify "$APK_PATH"
           fi
 
+      - name: Report APK & AAB Sizes (Regression Check)
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          AAB_PATH="$(find app/build/outputs/bundle/release -name '*.aab' | head -n 1)"
+          APK_BYTES=$(stat -c%s "$APK_PATH")
+          AAB_BYTES=$(stat -c%s "$AAB_PATH")
+          APK_MB=$(awk "BEGIN { printf \"%.2f\", $APK_BYTES / 1048576 }")
+          AAB_MB=$(awk "BEGIN { printf \"%.2f\", $AAB_BYTES / 1048576 }")
+          echo "Release APK size: ${APK_MB} MB (${APK_BYTES} bytes)"
+          echo "Release AAB size: ${AAB_MB} MB (${AAB_BYTES} bytes)"
+          {
+            echo "### Surya Panchang Artifact Sizes"
+            echo "| Artifact | Size |"
+            echo "| --- | --- |"
+            echo "| Release APK | ${APK_MB} MB |"
+            echo "| Play Store AAB | ${AAB_MB} MB |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$APK_BYTES" -gt 26214400 ]; then
+            echo "::warning::Release APK exceeded 25 MB (${APK_MB} MB). Check bundled assets and R8 shrink rules."
+          fi
+
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v6
         with:

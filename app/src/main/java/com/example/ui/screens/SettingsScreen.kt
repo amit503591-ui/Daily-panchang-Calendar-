@@ -29,12 +29,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FileUpload
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -54,11 +52,9 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -83,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.rounded.Download
 import com.example.BuildConfig
+import com.example.data.calc.PanchangCalculator
 import com.example.data.calc.VedicExtrasCalculator
 import com.example.data.location.LocationHelper
 import com.example.data.model.AppLanguage
@@ -97,6 +94,7 @@ import com.example.ui.components.LegalDocType
 import com.example.ui.components.LegalDocumentDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.share.PanchangShareHelper
 import com.example.ui.theme.AppColorTheme
 import com.example.ui.theme.ThemeMode
 
@@ -117,7 +115,7 @@ fun SettingsScreen(
     onManualUpdateCheck: () -> Unit,
     onOpenReleasesPage: () -> Unit = {},
     language: AppLanguage = AppLanguage.ENGLISH,
-    adsEnabled: Boolean = true,
+    adsEnabled: Boolean = false,
     birthNakshatraIndex: Int = 0,
     useDevanagariNumerals: Boolean = false,
     todaySectionOrder: List<TodaySectionKey> = TodaySectionKey.entries,
@@ -140,6 +138,7 @@ fun SettingsScreen(
     var showLayoutDialog by remember { mutableStateOf(false) }
     var activeLegalDoc by remember { mutableStateOf<LegalDocType?>(null) }
     var repoDraft by remember(githubRepoSlug) { mutableStateOf(githubRepoSlug) }
+    var cacheClearedLabel by remember { mutableStateOf<String?>(null) }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -391,7 +390,11 @@ fun SettingsScreen(
                     }
                     val nakList = if (isHi) VedicExtrasCalculator.NAKSHATRA_NAMES_HI else VedicExtrasCalculator.NAKSHATRA_NAMES
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        itemsIndexed(nakList) { idx, nakName ->
+                        itemsIndexed(
+                            items = nakList,
+                            key = { idx, _ -> idx },
+                            contentType = { _, _ -> "nak_chip" }
+                        ) { idx, nakName ->
                             FilterChip(
                                 selected = idx == birthNakshatraIndex,
                                 onClick = { onSelectBirthNakshatra(idx) },
@@ -519,29 +522,72 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(
-                        onClick = { exportBackupLauncher.launch("surya_panchang_backup.json") },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_export_backup_button")
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (isHi) "निर्यात करें" else "Export JSON")
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { exportBackupLauncher.launch("surya_panchang_backup.json") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_export_backup_button")
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isHi) "निर्यात करें" else "Export JSON")
+                        }
+                        OutlinedButton(
+                            onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_import_backup_button")
+                        ) {
+                            Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isHi) "आयात करें" else "Restore JSON")
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_import_backup_button")
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                val bytes = PanchangShareHelper.clearShareCache(context)
+                                JournalThumbnailCache.clear()
+                                PanchangCalculator.clearCache()
+                                val kb = bytes / 1024L
+                                cacheClearedLabel = if (isHi) {
+                                    "अस्थायी कैश साफ किया गया ($kb KB मुक्त)"
+                                } else {
+                                    "Temporary cache cleared ($kb KB freed)"
+                                }
+                            }
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                            .testTag("settings_clear_cache_row"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (isHi) "आयात करें" else "Restore JSON")
+                        Icon(
+                            imageVector = Icons.Rounded.CleaningServices,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isHi) "अस्थायी शेयर कैश साफ करें" else "Optimize Storage & Clear Cache",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = cacheClearedLabel
+                                    ?: if (isHi) "पुराने कार्ड, कैलेंडर फ़ाइलें और स्मृति कैश हटाएँ"
+                                    else "Removes temporary share cards, .ics files & cached thumbnails",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                     }
                 }
             }
@@ -957,95 +1003,5 @@ fun SettingsScreen(
 
     activeLegalDoc?.let { doc ->
         LegalDocumentDialog(docType = doc, onDismiss = { activeLegalDoc = null })
-    }
-}
-
-@Composable
-private fun TodayLayoutOrderDialog(
-    initialOrder: List<TodaySectionKey>,
-    isHi: Boolean,
-    onSave: (List<TodaySectionKey>) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var order by remember(initialOrder) { mutableStateOf((initialOrder + TodaySectionKey.entries).distinct()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (isHi) "आज स्क्रीन कार्ड क्रम" else "Reorder Today Cards") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                order.forEachIndexed { idx, key ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${idx + 1}. ${if (isHi) key.labelHi else key.labelEn}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                enabled = idx > 0,
-                                onClick = {
-                                    val m = order.toMutableList()
-                                    val tmp = m[idx - 1]; m[idx - 1] = m[idx]; m[idx] = tmp
-                                    order = m
-                                }
-                            ) {
-                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up")
-                            }
-                            IconButton(
-                                enabled = idx < order.lastIndex,
-                                onClick = {
-                                    val m = order.toMutableList()
-                                    val tmp = m[idx + 1]; m[idx + 1] = m[idx]; m[idx] = tmp
-                                    order = m
-                                }
-                            ) {
-                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down")
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(order) },
-                modifier = Modifier.testTag("save_today_layout_button")
-            ) {
-                Text(if (isHi) "सहेजें" else "Save Order")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isHi) "रद्द करें" else "Cancel")
-            }
-        }
-    )
-}
-
-@Composable
-private fun SuggestedItem(title: String, detail: String) {
-    Row(
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Lightbulb,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(16.dp)
-        )
-        Column {
-            Text(text = title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            Text(text = detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
-        }
     }
 }

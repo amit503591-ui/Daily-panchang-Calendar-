@@ -121,7 +121,7 @@ fun GdprConsentDialog(
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("• Essential local storage (DataStore): Always active", style = MaterialTheme.typography.labelSmall)
                         Text("• Analytics / tracking pixels: None used", style = MaterialTheme.typography.labelSmall)
-                        Text("• Third-party ad banners (Adsterra): Optional", style = MaterialTheme.typography.labelSmall)
+                        Text("• Third-party ad banners (Adsterra): Off by default (optional)", style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 TextButton(onClick = onOpenPrivacyPolicy) {

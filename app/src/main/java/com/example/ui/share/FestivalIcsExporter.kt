@@ -67,6 +67,7 @@ object FestivalIcsExporter {
         return runCatching {
             val content = buildIcsContent(LocalDate.now(), 12, city, calendarSystem)
             val shareDir = File(context.cacheDir, "shares").apply { mkdirs() }
+            shareDir.listFiles { f -> f.name.endsWith(".ics", ignoreCase = true) }?.forEach { it.delete() }
             val file = File(shareDir, "surya_panchang_festivals_${LocalDate.now().year}.ics")
             file.writeText(content, Charsets.UTF_8)
 

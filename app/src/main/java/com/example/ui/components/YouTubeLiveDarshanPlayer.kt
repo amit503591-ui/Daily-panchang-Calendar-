@@ -3,12 +3,19 @@ package com.example.ui.components
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.GeolocationPermissions
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -181,8 +188,11 @@ fun YouTubeLiveDarshanPlayer(
     val context = LocalContext.current
     val embedUrl = remember(videoId, channelId) { buildEmbedUrl(videoId, channelId) }
     val safeExternalUrl = remember(fallbackYouTubeUrl, videoId, title) {
+        val parsedFallback = fallbackYouTubeUrl.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
         when {
-            fallbackYouTubeUrl.startsWith("https://") -> fallbackYouTubeUrl
+            parsedFallback != null &&
+                parsedFallback.scheme.equals("https", ignoreCase = true) &&
+                !parsedFallback.host.isNullOrBlank() -> fallbackYouTubeUrl
             !videoId.isNullOrBlank() && YOUTUBE_ID_REGEX.matches(videoId) ->
                 "https://www.youtube.com/watch?v=$videoId"
             else ->
@@ -261,11 +271,76 @@ fun YouTubeLiveDarshanPlayer(
                                             allowFileAccessFromFileURLs = false
                                             @Suppress("DEPRECATION")
                                             allowUniversalAccessFromFileURLs = false
+                                            @Suppress("DEPRECATION")
+                                            databaseEnabled = false
+                                            setGeolocationEnabled(false)
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                safeBrowsingEnabled = true
+                                            }
                                             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                             setSupportMultipleWindows(false)
                                             javaScriptCanOpenWindowsAutomatically = false
                                         }
-                                        webChromeClient = WebChromeClient()
+                                        webChromeClient = object : WebChromeClient() {
+                                            override fun onJsAlert(
+                                                view: WebView?,
+                                                url: String?,
+                                                message: String?,
+                                                result: JsResult?
+                                            ): Boolean {
+                                                result?.cancel()
+                                                return true
+                                            }
+
+                                            override fun onJsConfirm(
+                                                view: WebView?,
+                                                url: String?,
+                                                message: String?,
+                                                result: JsResult?
+                                            ): Boolean {
+                                                result?.cancel()
+                                                return true
+                                            }
+
+                                            override fun onJsPrompt(
+                                                view: WebView?,
+                                                url: String?,
+                                                message: String?,
+                                                defaultValue: String?,
+                                                result: JsPromptResult?
+                                            ): Boolean {
+                                                result?.cancel()
+                                                return true
+                                            }
+
+                                            override fun onJsBeforeUnload(
+                                                view: WebView?,
+                                                url: String?,
+                                                message: String?,
+                                                result: JsResult?
+                                            ): Boolean {
+                                                result?.cancel()
+                                                return true
+                                            }
+
+                                            override fun onPermissionRequest(request: PermissionRequest?) {
+                                                request?.deny()
+                                            }
+
+                                            override fun onGeolocationPermissionsShowPrompt(
+                                                origin: String?,
+                                                callback: GeolocationPermissions.Callback?
+                                            ) {
+                                                callback?.invoke(origin, false, false)
+                                            }
+
+                                            override fun onCreateWindow(
+                                                view: WebView?,
+                                                isDialog: Boolean,
+                                                isUserGesture: Boolean,
+                                                resultMsg: Message?
+                                            ): Boolean = false
+                                        }
                                         webViewClient = object : WebViewClient() {
                                             override fun shouldOverrideUrlLoading(
                                                 view: WebView?,
@@ -273,17 +348,34 @@ fun YouTubeLiveDarshanPlayer(
                                             ): Boolean {
                                                 val uri = request?.url ?: return true
                                                 val host = uri.host?.lowercase().orEmpty()
-                                                if (uri.scheme?.equals("https", ignoreCase = true) == true &&
-                                                    (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com") || host.endsWith("youtu.be"))
-                                                ) {
-                                                    if (host.endsWith("youtube-nocookie.com") && uri.path?.startsWith("/embed/") == true) {
+                                                val isYouTubeHost = host == "youtube.com" ||
+                                                    host.endsWith(".youtube.com") ||
+                                                    host == "youtube-nocookie.com" ||
+                                                    host.endsWith(".youtube-nocookie.com") ||
+                                                    host == "youtu.be"
+                                                if (uri.scheme?.equals("https", ignoreCase = true) == true && isYouTubeHost) {
+                                                    val isNoCookie = host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
+                                                    if (isNoCookie && uri.path?.startsWith("/embed/") == true) {
                                                         return false
                                                     }
                                                     runCatching {
-                                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                                        ctx.startActivity(
+                                                            Intent(Intent.ACTION_VIEW, uri).apply {
+                                                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            }
+                                                        )
                                                     }
                                                 }
                                                 return true
+                                            }
+
+                                            override fun onReceivedSslError(
+                                                view: WebView?,
+                                                handler: SslErrorHandler?,
+                                                error: SslError?
+                                            ) {
+                                                handler?.cancel()
                                             }
 
                                             override fun onReceivedError(
@@ -482,7 +574,12 @@ fun YouTubeLiveDarshanPlayer(
                     OutlinedButton(
                         onClick = {
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeExternalUrl)))
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(safeExternalUrl)).apply {
+                                        addCategory(Intent.CATEGORY_BROWSABLE)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
                             }
                         },
                         modifier = Modifier

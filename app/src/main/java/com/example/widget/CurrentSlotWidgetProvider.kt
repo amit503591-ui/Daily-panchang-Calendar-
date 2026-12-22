@@ -13,7 +13,10 @@ import com.example.data.calc.PanchangCalculator
 import com.example.data.calc.VedicExtrasCalculator
 import com.example.data.model.CityLocation
 import com.example.data.repository.LocalPrefsStore
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 class CurrentSlotWidgetProvider : AppWidgetProvider() {
@@ -23,38 +26,59 @@ class CurrentSlotWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        appWidgetIds.forEach { widgetId ->
-            updateWidget(context, appWidgetManager, widgetId)
+        val appContext = context.applicationContext
+        val pendingResult = goAsync()
+        widgetScope.launch {
+            try {
+                updateWidgetsAsync(appContext, appWidgetManager, appWidgetIds)
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 
     companion object {
+        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         fun refreshAll(context: Context) {
-            runCatching {
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(
-                    ComponentName(context, CurrentSlotWidgetProvider::class.java)
-                )
-                ids.forEach { updateWidget(context, manager, it) }
+            val appContext = context.applicationContext
+            widgetScope.launch {
+                runCatching {
+                    val manager = AppWidgetManager.getInstance(appContext)
+                    val ids = manager.getAppWidgetIds(
+                        ComponentName(appContext, CurrentSlotWidgetProvider::class.java)
+                    )
+                    if (ids.isNotEmpty()) {
+                        updateWidgetsAsync(appContext, manager, ids)
+                    }
+                }
             }
         }
 
-        private fun updateWidget(
+        private suspend fun updateWidgetsAsync(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int
+            appWidgetIds: IntArray
         ) {
             val city = runCatching {
-                runBlocking {
-                    val saved = LocalPrefsStore(context.applicationContext).readNotificationSettings()
-                    CityLocation.findByName(saved.cityName)
-                }
+                val saved = LocalPrefsStore(context).readNotificationSettings()
+                CityLocation.findByName(saved.cityName)
             }.getOrDefault(CityLocation.DEFAULT)
 
             val panchang = PanchangCalculator.calculate(LocalDate.now(), city)
             val allChoghadiya = panchang.dayChoghadiya + panchang.nightChoghadiya
             val activeChog = VedicExtrasCalculator.findActiveChoghadiya(allChoghadiya)
             val activeHora = VedicExtrasCalculator.findActiveHora(panchang.horaSlots)
+
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                1,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
 
             val views = RemoteViews(context.packageName, R.layout.widget_current_slot).apply {
                 setTextViewText(
@@ -84,19 +108,11 @@ class CurrentSlotWidgetProvider : AppWidgetProvider() {
                         "Abhijit: ${panchang.auspiciousMuhurats.firstOrNull { it.title == "Abhijit Muhurat" }?.timingWindow.orEmpty()}"
                     }
                 )
-
-                val launchIntent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                }
-                val pendingIntent = PendingIntent.getActivity(
-                    context,
-                    1,
-                    launchIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
                 setOnClickPendingIntent(R.id.slot_widget_root, pendingIntent)
             }
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+            appWidgetIds.forEach { widgetId ->
+                appWidgetManager.updateAppWidget(widgetId, views)
+            }
         }
     }
 }

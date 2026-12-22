@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -740,7 +739,11 @@ fun TodayPanchangScreen(
                 subtitle = if (isHi) "प्रसिद्ध धाम, इतिहास एवं दर्शन समय" else "Famous shrines, history & darshan timings"
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(TempleCatalog.ALL.take(5), key = { it.id }) { temple ->
+                items(
+                    items = TempleCatalog.ALL.take(5),
+                    key = { it.id },
+                    contentType = { "featured_temple" }
+                ) { temple ->
                     Card(
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
@@ -840,7 +843,11 @@ fun TodayPanchangScreen(
                 }
             }
         } else {
-            items(todayVrats, key = { it.id }) { entry ->
+            items(
+                items = todayVrats,
+                key = { it.id },
+                contentType = { "vrat_entry" }
+            ) { entry ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -911,135 +918,4 @@ fun TodayPanchangScreen(
             onDismiss = { showAddVratDialog = false }
         )
     }
-}
-
-@Composable
-private fun CelestialTimeColumn(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: String,
-    tint: Color
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-@Composable
-private fun AngaCard(
-    title: String,
-    value: String,
-    meta: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = title.uppercase(Locale.US),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Schedule,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(12.dp)
-                )
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddVratDialog(
-    defaultDateIso: String,
-    onSave: (title: String, sankalpa: String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val s = LocalAppStrings.current
-    val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
-    var title by remember { mutableStateOf("") }
-    var sankalpa by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(s.addSankalpa, style = MaterialTheme.typography.headlineSmall) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isHi) "तिथि: $defaultDateIso" else "For $defaultDateIso",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { if (it.length <= 100) title = it },
-                    label = { Text(if (isHi) "शीर्षक (जैसे: एकादशी व्रत)" else "Title (e.g., Ekadashi Fast)") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vrat_title_input")
-                )
-                OutlinedTextField(
-                    value = sankalpa,
-                    onValueChange = { if (it.length <= 500) sankalpa = it },
-                    label = { Text(if (isHi) "संकल्प / टिप्पणी (वैकल्पिक)" else "Sankalpa / Reflection (Optional)") },
-                    maxLines = 3,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vrat_sankalpa_input")
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { if (title.isNotBlank()) onSave(title, sankalpa) },
-                enabled = title.isNotBlank(),
-                modifier = Modifier.testTag("save_vrat_button")
-            ) {
-                Text(s.save)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(s.cancel) }
-        }
-    )
 }

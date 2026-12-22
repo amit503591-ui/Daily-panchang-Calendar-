@@ -142,11 +142,80 @@ object PanchangCalculator {
 
     private val TIME_FMT = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
 
+    private data class DailyCacheKey(
+        val date: LocalDate,
+        val cityName: String,
+        val latBits: Long,
+        val lonBits: Long,
+        val tzBits: Long,
+        val system: CalendarSystem
+    )
+
+    private data class MonthCacheKey(
+        val year: Int,
+        val month: Int,
+        val cityName: String,
+        val latBits: Long,
+        val lonBits: Long,
+        val tzBits: Long,
+        val system: CalendarSystem
+    )
+
+    private data class CachedDay(
+        val panchang: DailyPanchang,
+        val sunriseMin: Double,
+        val dayLen: Double
+    )
+
+    private const val MAX_DAILY_CACHE_SIZE = 180
+    private const val MAX_MONTH_CACHE_SIZE = 36
+
+    private val cacheLock = Any()
+
+    private val dailyCache = object : LinkedHashMap<DailyCacheKey, CachedDay>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<DailyCacheKey, CachedDay>?): Boolean =
+            size > MAX_DAILY_CACHE_SIZE
+    }
+
+    private val monthFestivalCache = object : LinkedHashMap<MonthCacheKey, List<VedicFestival>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MonthCacheKey, List<VedicFestival>>?): Boolean =
+            size > MAX_MONTH_CACHE_SIZE
+    }
+
+    fun clearCache() {
+        synchronized(cacheLock) {
+            dailyCache.clear()
+            monthFestivalCache.clear()
+        }
+    }
+
+    private fun currentDaylightProgress(sunriseMin: Double, dayLen: Double): Float {
+        if (dayLen <= 0.0) return 0f
+        val nowMin = LocalTime.now().let { it.hour * 60.0 + it.minute }
+        return ((nowMin - sunriseMin) / dayLen).toFloat().coerceIn(0f, 1f)
+    }
+
     fun calculate(
         date: LocalDate,
         city: CityLocation = CityLocation.DEFAULT,
         calendarSystem: CalendarSystem = CalendarSystem.PURNIMANTA
     ): DailyPanchang {
+        val key = DailyCacheKey(
+            date = date,
+            cityName = city.name,
+            latBits = city.latitude.toRawBits(),
+            lonBits = city.longitude.toRawBits(),
+            tzBits = city.timezoneOffsetHours.toRawBits(),
+            system = calendarSystem
+        )
+        synchronized(cacheLock) {
+            dailyCache[key]?.let { cached ->
+                return cached.panchang.copy(
+                    daylightProgress = currentDaylightProgress(cached.sunriseMin, cached.dayLen)
+                )
+            }
+        }
+
         val (sunriseMin, sunsetMin) = computeSunriseSunsetMinutes(date, city)
         val jdSunrise = julianDay(date, (sunriseMin / 60.0) - city.timezoneOffsetHours)
 
@@ -364,7 +433,7 @@ object PanchangCalculator {
 
         val festivals = detectFestivals(date, tithiIndex, paksha, lunarMonthName)
 
-        return DailyPanchang(
+        val result = DailyPanchang(
             date = date,
             city = city,
             calendarSystem = calendarSystem,
@@ -406,6 +475,10 @@ object PanchangCalculator {
             dayGowri = dayGowri,
             nightGowri = nightGowri
         )
+        synchronized(cacheLock) {
+            dailyCache[key] = CachedDay(result, sunriseMin, dayLen)
+        }
+        return result
     }
 
     fun getFestivalsForMonth(
@@ -414,13 +487,29 @@ object PanchangCalculator {
         city: CityLocation = CityLocation.DEFAULT,
         calendarSystem: CalendarSystem = CalendarSystem.PURNIMANTA
     ): List<VedicFestival> {
+        val key = MonthCacheKey(
+            year = year,
+            month = month,
+            cityName = city.name,
+            latBits = city.latitude.toRawBits(),
+            lonBits = city.longitude.toRawBits(),
+            tzBits = city.timezoneOffsetHours.toRawBits(),
+            system = calendarSystem
+        )
+        synchronized(cacheLock) {
+            monthFestivalCache[key]?.let { return it }
+        }
         val first = LocalDate.of(year, month, 1)
-        val out = mutableListOf<VedicFestival>()
+        val out = ArrayList<VedicFestival>(first.lengthOfMonth())
         for (d in 1..first.lengthOfMonth()) {
             val date = LocalDate.of(year, month, d)
             out += calculate(date, city, calendarSystem).festivals
         }
-        return out
+        val snapshot = out.toList()
+        synchronized(cacheLock) {
+            monthFestivalCache[key] = snapshot
+        }
+        return snapshot
     }
 
     private fun detectFestivals(

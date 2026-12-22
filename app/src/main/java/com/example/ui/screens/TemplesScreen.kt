@@ -2,8 +2,6 @@ package com.example.ui.screens
 
 import android.app.DatePickerDialog
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -292,7 +290,11 @@ fun TemplesScreen(
 
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(TEMPLE_FILTERS) { label ->
+                items(
+                    items = TEMPLE_FILTERS,
+                    key = { it },
+                    contentType = { "temple_filter_chip" }
+                ) { label ->
                     val chipText = when {
                         label == "All" -> s.all
                         label == "Favorites" && favoriteIds.isNotEmpty() -> "${s.favorites} (${favoriteIds.size})"
@@ -363,7 +365,8 @@ fun TemplesScreen(
         } else {
             itemsIndexed(
                 items = filteredTemples,
-                key = { _, temple -> temple.id }
+                key = { _, temple -> temple.id },
+                contentType = { _, _ -> "temple_card" }
             ) { index, temple ->
                 TempleDirectoryCard(
                     temple = temple,
@@ -695,7 +698,15 @@ private fun TempleDetailScreen(
                             onClick = {
                                 val mapsUrl = "https://www.google.com/maps/search/?api=1&query=${temple.latitude},${temple.longitude}"
                                 runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mapsUrl)))
+                                    val uri = Uri.parse(mapsUrl)
+                                    if (uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, uri).apply {
+                                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                        )
+                                    }
                                 }
                             },
                             modifier = Modifier
@@ -710,7 +721,15 @@ private fun TempleDetailScreen(
                             OutlinedButton(
                                 onClick = {
                                     runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(temple.officialPortalUrl)))
+                                        val uri = Uri.parse(temple.officialPortalUrl)
+                                        if (uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, uri).apply {
+                                                    addCategory(Intent.CATEGORY_BROWSABLE)
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                            )
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -1110,81 +1129,6 @@ private fun TempleDetailScreen(
 
                 AdsterraBanner(placementTag = "temple_detail_bottom")
             }
-        }
-    }
-}
-
-@Composable
-private fun JournalPhotoThumbnail(uriString: String, contentDescription: String) {
-    val context = LocalContext.current
-    val bitmap: Bitmap? = remember(uriString) {
-        runCatching {
-            val uri = Uri.parse(uriString)
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, opts)
-            }
-            var sample = 1
-            while (opts.outWidth / sample > 800 || opts.outHeight / sample > 800) {
-                sample *= 2
-            }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            }
-        }.getOrNull()
-    }
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap.asImageBitmap(),
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(140.dp)
-                .clip(RoundedCornerShape(12.dp))
-        )
-    }
-}
-
-@Composable
-private fun TempleInfoSection(
-    icon: ImageVector,
-    title: String,
-    body: String
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

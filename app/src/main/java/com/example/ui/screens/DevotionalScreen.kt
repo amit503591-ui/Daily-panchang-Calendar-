@@ -285,7 +285,11 @@ fun DevotionalScreen(
                                 .clip(RoundedCornerShape(50))
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(SANKALPA_TARGETS) { goal ->
+                            items(
+                                items = SANKALPA_TARGETS,
+                                key = { it },
+                                contentType = { "sankalpa_chip" }
+                            ) { goal ->
                                 FilterChip(
                                     selected = jaapTarget == goal,
                                     onClick = { onSetJaapTarget(goal) },
@@ -331,7 +335,11 @@ fun DevotionalScreen(
             }
         }
 
-        items(filteredTexts, key = { it.id }) { doc ->
+        items(
+            items = filteredTexts,
+            key = { it.id },
+            contentType = { "devotional_doc" }
+        ) { doc ->
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -391,7 +399,11 @@ fun DevotionalScreen(
                     item {
                         Text(doc.openingVerse, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
-                    items(doc.verses) { verse ->
+                    items(
+                        items = doc.verses.withIndex().toList(),
+                        key = { (idx, _) -> "verse_$idx" },
+                        contentType = { "verse" }
+                    ) { (_, verse) ->
                         Text(verse, style = MaterialTheme.typography.bodyMedium)
                     }
                     item {

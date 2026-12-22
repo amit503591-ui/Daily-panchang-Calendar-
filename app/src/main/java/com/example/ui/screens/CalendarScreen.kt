@@ -354,7 +354,11 @@ fun CalendarScreen(
                 }
             }
         } else {
-            items(monthFestivals, key = { "${it.date}_${it.name}" }) { fest ->
+            items(
+                items = monthFestivals,
+                key = { "${it.date}_${it.name}" },
+                contentType = { "festival_row" }
+            ) { fest ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,

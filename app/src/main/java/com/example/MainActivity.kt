@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
                 colorTheme = colorTheme
             ) {
                 SuryaPanchangApp(
+                    prefsStore = prefsStore,
                     themeMode = themeMode,
                     colorTheme = colorTheme,
                     onSelectThemeMode = { mode -> scope.launch { prefsStore.setThemeMode(mode) } },
@@ -137,6 +138,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SuryaPanchangApp(
+    prefsStore: LocalPrefsStore,
     themeMode: ThemeMode,
     colorTheme: AppColorTheme,
     onSelectThemeMode: (ThemeMode) -> Unit,
@@ -147,6 +149,7 @@ private fun SuryaPanchangApp(
     var selectedTemple by remember { mutableStateOf<SacredTemple?>(null) }
 
     PanchangShell(
+        prefsStore = prefsStore,
         currentTab = currentTab,
         activeExploreDest = activeExploreDest,
         selectedTemple = selectedTemple,
@@ -163,6 +166,7 @@ private fun SuryaPanchangApp(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PanchangShell(
+    prefsStore: LocalPrefsStore,
     currentTab: AppTab,
     activeExploreDest: ExploreDestination?,
     selectedTemple: SacredTemple?,
@@ -184,7 +188,7 @@ private fun PanchangShell(
                     "APPLICATION_KEY missing from CreationExtras"
                 }
                 PanchangViewModel(
-                    localPrefs = LocalPrefsStore(app),
+                    localPrefs = prefsStore,
                     updateChecker = UpdateChecker(app),
                     appContext = app
                 )
@@ -208,22 +212,15 @@ private fun PanchangShell(
     val templeChecklists by vm.templeChecklists.collectAsStateWithLifecycle()
     val enabledFestivals by vm.enabledFestivalReminders.collectAsStateWithLifecycle()
     val customReminders by vm.customReminders.collectAsStateWithLifecycle()
-    val jaapTotalCount by vm.jaapTotalCount.collectAsStateWithLifecycle()
-    val jaapCompletedMalas by vm.jaapCompletedMalas.collectAsStateWithLifecycle()
-    val selectedMantraId by vm.selectedMantraId.collectAsStateWithLifecycle()
+    val jaapState by vm.jaapState.collectAsStateWithLifecycle()
     val adsEnabled by vm.adsEnabled.collectAsStateWithLifecycle()
     val consentDecided by vm.consentDecided.collectAsStateWithLifecycle()
     val canShowAds by vm.canShowAds.collectAsStateWithLifecycle()
     val birthNakshatraIndex by vm.birthNakshatraIndex.collectAsStateWithLifecycle()
-    val jaapTarget by vm.jaapTarget.collectAsStateWithLifecycle()
-    val jaapStreakDays by vm.jaapStreakDays.collectAsStateWithLifecycle()
     val familyProfiles by vm.familyProfiles.collectAsStateWithLifecycle()
     val activeProfileId by vm.activeProfileId.collectAsStateWithLifecycle()
     val templeVisits by vm.templeVisits.collectAsStateWithLifecycle()
-    val ramayanPlanDays by vm.ramayanPlanDays.collectAsStateWithLifecycle()
-    val ramayanCompletedDays by vm.ramayanCompletedDays.collectAsStateWithLifecycle()
-    val sunderkandPlanDays by vm.sunderkandPlanDays.collectAsStateWithLifecycle()
-    val sunderkandCompletedDays by vm.sunderkandCompletedDays.collectAsStateWithLifecycle()
+    val readingPlanState by vm.readingPlanState.collectAsStateWithLifecycle()
     val useDevanagariNumerals by vm.useDevanagariNumerals.collectAsStateWithLifecycle()
     val todaySectionOrder by vm.todaySectionOrder.collectAsStateWithLifecycle()
     val releaseHistory by vm.releaseHistory.collectAsStateWithLifecycle()
@@ -356,11 +353,11 @@ private fun PanchangShell(
                             )
 
                             ExploreDestination.DEVOTIONAL -> DevotionalScreen(
-                                jaapTotalCount = jaapTotalCount,
-                                jaapCompletedMalas = jaapCompletedMalas,
-                                jaapTarget = jaapTarget,
-                                jaapStreakDays = jaapStreakDays,
-                                selectedMantraId = selectedMantraId,
+                                jaapTotalCount = jaapState.totalCount,
+                                jaapCompletedMalas = jaapState.completedMalas,
+                                jaapTarget = jaapState.target,
+                                jaapStreakDays = jaapState.streakDays,
+                                selectedMantraId = jaapState.selectedMantraId,
                                 onSelectMantra = vm::selectMantra,
                                 onTapBead = vm::incrementJaap,
                                 onResetJaap = vm::resetJaapCurrent,
@@ -371,10 +368,10 @@ private fun PanchangShell(
                             )
 
                             ExploreDestination.RAMAYAN -> RamayanScreen(
-                                ramayanPlanDays = ramayanPlanDays,
-                                ramayanDoneDays = ramayanCompletedDays,
-                                sunderkandPlanDays = sunderkandPlanDays,
-                                sunderkandDoneDays = sunderkandCompletedDays,
+                                ramayanPlanDays = readingPlanState.ramayanPlanDays,
+                                ramayanDoneDays = readingPlanState.ramayanCompletedDays,
+                                sunderkandPlanDays = readingPlanState.sunderkandPlanDays,
+                                sunderkandDoneDays = readingPlanState.sunderkandCompletedDays,
                                 useDevanagariNumerals = useDevanagariNumerals,
                                 onSelectRamayanPlan = vm::setRamayanPlanDays,
                                 onToggleRamayanDay = vm::toggleRamayanDayDone,
@@ -384,10 +381,10 @@ private fun PanchangShell(
                             )
 
                             ExploreDestination.SUNDERKAND -> RamayanScreen(
-                                ramayanPlanDays = ramayanPlanDays,
-                                ramayanDoneDays = ramayanCompletedDays,
-                                sunderkandPlanDays = sunderkandPlanDays,
-                                sunderkandDoneDays = sunderkandCompletedDays,
+                                ramayanPlanDays = readingPlanState.ramayanPlanDays,
+                                ramayanDoneDays = readingPlanState.ramayanCompletedDays,
+                                sunderkandPlanDays = readingPlanState.sunderkandPlanDays,
+                                sunderkandDoneDays = readingPlanState.sunderkandCompletedDays,
                                 useDevanagariNumerals = useDevanagariNumerals,
                                 onSelectRamayanPlan = vm::setRamayanPlanDays,
                                 onToggleRamayanDay = vm::toggleRamayanDayDone,

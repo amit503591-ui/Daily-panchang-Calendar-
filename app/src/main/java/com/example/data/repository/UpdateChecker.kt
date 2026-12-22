@@ -50,6 +50,7 @@ class UpdateChecker(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
+        .followSslRedirects(false)
         .build()
 ) {
     suspend fun fetchReleaseHistory(overrideRepoSlug: String = "", limit: Int = 8): List<ReleaseHistoryItem> =
@@ -65,6 +66,7 @@ class UpdateChecker(
                     .build()
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@withContext emptyList()
+                    if (!isAllowedHttpsUrl(response.request.url.toString())) return@withContext emptyList()
                     val arr = org.json.JSONArray(response.body?.string().orEmpty())
                     buildList {
                         for (i in 0 until arr.length()) {
@@ -116,6 +118,11 @@ class UpdateChecker(
                     if (!response.isSuccessful) {
                         return@withContext UpdateCheckResult.Error(
                             "GitHub returned HTTP ${response.code}. Confirm the repository is public and has a release."
+                        )
+                    }
+                    if (!isAllowedHttpsUrl(response.request.url.toString())) {
+                        return@withContext UpdateCheckResult.Error(
+                            "Unexpected redirect host blocked for security."
                         )
                     }
 
@@ -184,6 +191,7 @@ class UpdateChecker(
         if (!isAllowedHttpsUrl(url)) return false
         return try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             activityContext.startActivity(intent)
