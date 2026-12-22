@@ -82,7 +82,8 @@ fun DevotionalScreen(
     onResetJaap: () -> Unit,
     jaapTarget: Int = 108,
     jaapStreakDays: Int = 0,
-    onSetJaapTarget: (Int) -> Unit = {}
+    onSetJaapTarget: (Int) -> Unit = {},
+    onOpenRamayan: (sunderkand: Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -183,6 +184,12 @@ fun DevotionalScreen(
                             Text(s.playChime)
                         }
                         OutlinedButton(
+                            onClick = { DevotionalAudioHelper.playConchShankh(scope) },
+                            modifier = Modifier.testTag("play_shankh_button")
+                        ) {
+                            Text(if (isHi) "शंख" else "Shankh")
+                        }
+                        OutlinedButton(
                             onClick = { speaker.speak(selectedMantra.sanskrit, hindiPreferred = true) },
                             modifier = Modifier.testTag("listen_mantra_button")
                         ) {
@@ -192,6 +199,22 @@ fun DevotionalScreen(
                         }
                     }
 
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { onOpenRamayan(false) },
+                            leadingIcon = { Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text(if (isHi) "रामायण (1/7/9/30)" else "Ramayan") },
+                            modifier = Modifier.testTag("devotional_open_ramayan")
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { onOpenRamayan(true) },
+                            label = { Text(if (isHi) "सुन्दरकाण्ड पाठ" else "Sunderkand") },
+                            modifier = Modifier.testTag("devotional_open_sunderkand")
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
                             .size(188.dp)
@@ -199,7 +222,10 @@ fun DevotionalScreen(
                             .clickable {
                                 val completingMala = (jaapTotalCount + 1) % 108 == 0
                                 vibrateGentle(context, completingMala)
-                                if (completingMala) DevotionalAudioHelper.playTempleBell(scope)
+                                if (completingMala) {
+                                    DevotionalAudioHelper.playTempleBell(scope)
+                                    DevotionalAudioHelper.playConchShankh(scope)
+                                }
                                 onTapBead()
                             }
                             .testTag("jaap_bead_button"),

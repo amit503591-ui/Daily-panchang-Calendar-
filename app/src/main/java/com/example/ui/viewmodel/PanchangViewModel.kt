@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,11 +15,14 @@ import com.example.data.model.CityLocation
 import com.example.data.model.CustomReminder
 import com.example.data.model.DailyPanchang
 import com.example.data.model.DailyRashifal
+import com.example.data.model.FamilyProfile
 import com.example.data.model.FestivalReminderType
 import com.example.data.model.MuhuratCategory
 import com.example.data.model.Rashi
 import com.example.data.model.SavedMuhurat
 import com.example.data.model.TempleTripChecklistItem
+import com.example.data.model.TempleVisitLog
+import com.example.data.model.TodaySectionKey
 import com.example.data.model.UserPreferences
 import com.example.data.model.VedicFestival
 import com.example.data.model.VratEntry
@@ -30,7 +34,10 @@ import com.example.notifications.NotificationHelper
 import com.example.ui.share.FestivalIcsExporter
 import com.example.ui.share.PanchangShareHelper
 import com.example.widget.CurrentSlotWidgetProvider
+import com.example.widget.FestivalCountdownWidgetProvider
+import com.example.widget.JaapQuickWidgetProvider
 import com.example.widget.PanchangWidgetProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,6 +50,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -188,6 +196,8 @@ class PanchangViewModel(
                 )
                 PanchangWidgetProvider.refreshAll(appContext)
                 CurrentSlotWidgetProvider.refreshAll(appContext)
+                FestivalCountdownWidgetProvider.refreshAll(appContext)
+                JaapQuickWidgetProvider.refreshAll(appContext)
             }
         }
         viewModelScope.launch {
@@ -226,6 +236,7 @@ class PanchangViewModel(
         viewModelScope.launch {
             localPrefs.setLocalCity(city)
             PanchangWidgetProvider.refreshAll(appContext)
+            FestivalCountdownWidgetProvider.refreshAll(appContext)
             _messages.tryEmit("Location updated to ${city.name}")
         }
     }
@@ -272,6 +283,33 @@ class PanchangViewModel(
 
     val jaapStreakDays: StateFlow<Int> = localPrefs.jaapStreakDays
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
+
+    val familyProfiles: StateFlow<List<FamilyProfile>> = localPrefs.familyProfiles
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val activeProfileId: StateFlow<String> = localPrefs.activeProfileId
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), "")
+
+    val templeVisits: StateFlow<List<TempleVisitLog>> = localPrefs.templeVisits
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val ramayanPlanDays: StateFlow<Int> = localPrefs.ramayanPlanDays
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 9)
+
+    val ramayanCompletedDays: StateFlow<Set<Int>> = localPrefs.ramayanCompletedDays
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
+    val sunderkandPlanDays: StateFlow<Int> = localPrefs.sunderkandPlanDays
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 1)
+
+    val sunderkandCompletedDays: StateFlow<Set<Int>> = localPrefs.sunderkandCompletedDays
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
+    val useDevanagariNumerals: StateFlow<Boolean> = localPrefs.useDevanagariNumerals
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
+    val todaySectionOrder: StateFlow<List<TodaySectionKey>> = localPrefs.todaySectionOrder
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TodaySectionKey.entries)
 
     private val _releaseHistory = MutableStateFlow<List<com.example.data.repository.ReleaseHistoryItem>>(emptyList())
     val releaseHistory: StateFlow<List<com.example.data.repository.ReleaseHistoryItem>> = _releaseHistory.asStateFlow()
@@ -339,12 +377,14 @@ class PanchangViewModel(
     fun incrementJaap() {
         viewModelScope.launch {
             localPrefs.incrementJaap(108)
+            JaapQuickWidgetProvider.refreshAll(appContext)
         }
     }
 
     fun resetJaapCurrent() {
         viewModelScope.launch {
             localPrefs.resetJaapCurrent()
+            JaapQuickWidgetProvider.refreshAll(appContext)
             _messages.tryEmit("Jaap counter reset")
         }
     }
@@ -392,6 +432,136 @@ class PanchangViewModel(
     fun setJaapTarget(target: Int) {
         viewModelScope.launch {
             localPrefs.setJaapTarget(target)
+        }
+    }
+
+    fun addFamilyProfile(profile: FamilyProfile) {
+        viewModelScope.launch {
+            localPrefs.addFamilyProfile(profile)
+            _messages.tryEmit("Saved profile: ${profile.name}")
+        }
+    }
+
+    fun deleteFamilyProfile(id: String) {
+        viewModelScope.launch {
+            localPrefs.deleteFamilyProfile(id)
+            _messages.tryEmit("Profile removed")
+        }
+    }
+
+    fun activateFamilyProfile(profile: FamilyProfile) {
+        viewModelScope.launch {
+            localPrefs.setActiveProfileId(profile.id)
+            val rashi = Rashi.fromCode(profile.rashiCode)
+            _selectedRashifalRashi.value = rashi
+            localPrefs.setLocalRashi(rashi)
+            localPrefs.setBirthNakshatraIndex(profile.nakshatraIndex)
+            _messages.tryEmit("Switched to ${profile.name} (${rashi.sanskritName})")
+        }
+    }
+
+    fun saveTempleVisit(log: TempleVisitLog) {
+        viewModelScope.launch {
+            localPrefs.upsertTempleVisit(log)
+            _messages.tryEmit("Darshan visit saved for ${log.templeName}")
+        }
+    }
+
+    fun deleteTempleVisit(id: String) {
+        viewModelScope.launch {
+            localPrefs.deleteTempleVisit(id)
+            _messages.tryEmit("Visit log removed")
+        }
+    }
+
+    fun setRamayanPlanDays(days: Int) {
+        viewModelScope.launch {
+            localPrefs.setRamayanPlanDays(days)
+            _messages.tryEmit("Ramayan plan set to $days day(s)")
+        }
+    }
+
+    fun toggleRamayanDayDone(day: Int) {
+        viewModelScope.launch {
+            localPrefs.toggleRamayanDayDone(day)
+        }
+    }
+
+    fun setSunderkandPlanDays(days: Int) {
+        viewModelScope.launch {
+            localPrefs.setSunderkandPlanDays(days)
+            _messages.tryEmit("Sunderkand plan set to $days day(s)")
+        }
+    }
+
+    fun toggleSunderkandDayDone(day: Int) {
+        viewModelScope.launch {
+            localPrefs.toggleSunderkandDayDone(day)
+        }
+    }
+
+    fun setUseDevanagariNumerals(enabled: Boolean) {
+        viewModelScope.launch {
+            localPrefs.setUseDevanagariNumerals(enabled)
+        }
+    }
+
+    fun setTodaySectionOrder(order: List<TodaySectionKey>) {
+        viewModelScope.launch {
+            localPrefs.setTodaySectionOrder(order)
+            _messages.tryEmit("Today screen layout updated")
+        }
+    }
+
+    fun exportBackupToUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val res = runCatching {
+                val json = localPrefs.exportAllDataJson()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to open destination file.")
+                }
+            }
+            if (res.isSuccess) {
+                _messages.tryEmit("Backup exported successfully")
+            } else {
+                _messages.tryEmit("Export failed: ${res.exceptionOrNull()?.message ?: "unknown error"}")
+            }
+        }
+    }
+
+    fun importBackupFromUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val readRes = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = ByteArray(1_000_001)
+                        var total = 0
+                        while (total < bytes.size) {
+                            val n = input.read(bytes, total, bytes.size - total)
+                            if (n <= 0) break
+                            total += n
+                        }
+                        if (total > 1_000_000) error("Backup exceeds 1 MB limit.")
+                        String(bytes, 0, total, Charsets.UTF_8)
+                    } ?: error("Unable to read backup file.")
+                }
+            }
+            readRes.onFailure {
+                _messages.tryEmit("Restore failed: ${it.message ?: "unreadable file"}")
+                return@launch
+            }
+            val imported = localPrefs.importAllDataJson(readRes.getOrThrow())
+            imported.onSuccess { count ->
+                PanchangWidgetProvider.refreshAll(appContext)
+                CurrentSlotWidgetProvider.refreshAll(appContext)
+                FestivalCountdownWidgetProvider.refreshAll(appContext)
+                JaapQuickWidgetProvider.refreshAll(appContext)
+                _messages.tryEmit("Restored $count setting section(s) from backup")
+            }.onFailure {
+                _messages.tryEmit("Invalid backup: ${it.message ?: "check file format"}")
+            }
         }
     }
 

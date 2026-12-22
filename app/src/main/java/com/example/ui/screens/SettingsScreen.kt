@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,13 +29,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -43,19 +48,24 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Reorder
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,6 +88,7 @@ import com.example.data.location.LocationHelper
 import com.example.data.model.AppLanguage
 import com.example.data.model.CalendarSystem
 import com.example.data.model.CityLocation
+import com.example.data.model.TodaySectionKey
 import com.example.data.model.UserPreferences
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.AdsterraBanner
@@ -108,9 +119,16 @@ fun SettingsScreen(
     language: AppLanguage = AppLanguage.ENGLISH,
     adsEnabled: Boolean = true,
     birthNakshatraIndex: Int = 0,
+    useDevanagariNumerals: Boolean = false,
+    todaySectionOrder: List<TodaySectionKey> = TodaySectionKey.entries,
     onToggleAds: (Boolean) -> Unit = {},
     onManageConsent: () -> Unit = {},
     onSelectBirthNakshatra: (Int) -> Unit = {},
+    onToggleDevanagariNumerals: (Boolean) -> Unit = {},
+    onSaveTodaySectionOrder: (List<TodaySectionKey>) -> Unit = {},
+    onOpenFamilyProfiles: () -> Unit = {},
+    onExportBackup: (Uri) -> Unit = {},
+    onImportBackup: (Uri) -> Unit = {},
     onOpenWhatsNew: () -> Unit = {},
     onSelectLanguage: (AppLanguage) -> Unit = {},
     onGpsDetectCity: () -> Unit = {}
@@ -119,8 +137,21 @@ fun SettingsScreen(
     val s = LocalAppStrings.current
     val isHi = language == AppLanguage.HINDI || language == AppLanguage.SANSKRIT || language == AppLanguage.MARATHI
     var showCityPicker by remember { mutableStateOf(false) }
+    var showLayoutDialog by remember { mutableStateOf(false) }
     var activeLegalDoc by remember { mutableStateOf<LegalDocType?>(null) }
     var repoDraft by remember(githubRepoSlug) { mutableStateOf(githubRepoSlug) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) onExportBackup(uri)
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportBackup(uri)
+    }
 
     LaunchedEffect(githubRepoSlug) {
         if (repoDraft.isBlank() && githubRepoSlug.isNotBlank()) repoDraft = githubRepoSlug
@@ -397,6 +428,121 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Translate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isHi) "देवनागरी अंक (१२३)" else "Devanagari Numerals (१२३)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = if (isHi) "तिथि, समय व पाठ संख्या में भारतीय अंक दिखाएं" else "Display Indian numerals across Panchang & scripture plans",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = useDevanagariNumerals,
+                            onCheckedChange = onToggleDevanagariNumerals,
+                            modifier = Modifier.testTag("settings_devanagari_numerals_switch")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onOpenFamilyProfiles)
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 8.dp)
+                            .testTag("settings_family_profiles_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(if (isHi) "परिवार जन्म प्रोफ़ाइल" else "Family Profiles", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (isHi) "सदस्यों के बीच तुरंत राशि व ताराबल बदलें" else "Switch Rashi, Tarabala & Kundali in one tap",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showLayoutDialog = true }
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 8.dp)
+                            .testTag("settings_customize_today_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Reorder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(if (isHi) "आज स्क्रीन लेआउट क्रम" else "Customize Today Screen Layout", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (isHi) "पंचांग कार्ड का क्रम अपनी सुविधा अनुसार बदलें" else "Reorder Today cards up or down",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                    }
+                }
+            }
+        }
+
+        // Local JSON Backup & Restore (SAF - zero storage permissions)
+        item {
+            SectionHeader(
+                title = if (isHi) "स्थानीय बैकअप एवं पुनर्स्थापना" else "Local Backup & Restore (JSON)",
+                subtitle = if (isHi) "कोई खाता नहीं — अपनी फाइल स्वयं सुरक्षित रखें" else "Zero-permission offline export for profiles, jaap, visits & reading progress"
+            )
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { exportBackupLauncher.launch("surya_panchang_backup.json") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_export_backup_button")
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isHi) "निर्यात करें" else "Export JSON")
+                    }
+                    OutlinedButton(
+                        onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_import_backup_button")
+                    ) {
+                        Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isHi) "आयात करें" else "Restore JSON")
+                    }
                 }
             }
         }
@@ -797,9 +943,90 @@ fun SettingsScreen(
         )
     }
 
+    if (showLayoutDialog) {
+        TodayLayoutOrderDialog(
+            initialOrder = todaySectionOrder,
+            isHi = isHi,
+            onSave = {
+                onSaveTodaySectionOrder(it)
+                showLayoutDialog = false
+            },
+            onDismiss = { showLayoutDialog = false }
+        )
+    }
+
     activeLegalDoc?.let { doc ->
         LegalDocumentDialog(docType = doc, onDismiss = { activeLegalDoc = null })
     }
+}
+
+@Composable
+private fun TodayLayoutOrderDialog(
+    initialOrder: List<TodaySectionKey>,
+    isHi: Boolean,
+    onSave: (List<TodaySectionKey>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var order by remember(initialOrder) { mutableStateOf((initialOrder + TodaySectionKey.entries).distinct()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isHi) "आज स्क्रीन कार्ड क्रम" else "Reorder Today Cards") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                order.forEachIndexed { idx, key ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${idx + 1}. ${if (isHi) key.labelHi else key.labelEn}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                enabled = idx > 0,
+                                onClick = {
+                                    val m = order.toMutableList()
+                                    val tmp = m[idx - 1]; m[idx - 1] = m[idx]; m[idx] = tmp
+                                    order = m
+                                }
+                            ) {
+                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up")
+                            }
+                            IconButton(
+                                enabled = idx < order.lastIndex,
+                                onClick = {
+                                    val m = order.toMutableList()
+                                    val tmp = m[idx + 1]; m[idx + 1] = m[idx]; m[idx] = tmp
+                                    order = m
+                                }
+                            ) {
+                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(order) },
+                modifier = Modifier.testTag("save_today_layout_button")
+            ) {
+                Text(if (isHi) "सहेजें" else "Save Order")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isHi) "रद्द करें" else "Cancel")
+            }
+        }
+    )
 }
 
 @Composable

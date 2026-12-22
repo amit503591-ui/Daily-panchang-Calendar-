@@ -70,13 +70,19 @@ import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.CompassScreen
 import com.example.ui.screens.DevotionalScreen
 import com.example.ui.screens.EventMuhuratFinderScreen
 import com.example.ui.screens.ExploreDestination
 import com.example.ui.screens.ExploreHubScreen
+import com.example.ui.screens.FamilyProfilesScreen
+import com.example.ui.screens.GlobalSearchScreen
+import com.example.ui.screens.GrahanTransitScreen
 import com.example.ui.screens.KundaliScreen
 import com.example.ui.screens.LiveDarshanScreen
 import com.example.ui.screens.MuhuratScreen
+import com.example.ui.screens.NaamkaranScreen
+import com.example.ui.screens.RamayanScreen
 import com.example.ui.screens.RashifalScreen
 import com.example.ui.screens.RemindersScreen
 import com.example.ui.screens.SettingsScreen
@@ -210,6 +216,15 @@ private fun PanchangShell(
     val birthNakshatraIndex by vm.birthNakshatraIndex.collectAsStateWithLifecycle()
     val jaapTarget by vm.jaapTarget.collectAsStateWithLifecycle()
     val jaapStreakDays by vm.jaapStreakDays.collectAsStateWithLifecycle()
+    val familyProfiles by vm.familyProfiles.collectAsStateWithLifecycle()
+    val activeProfileId by vm.activeProfileId.collectAsStateWithLifecycle()
+    val templeVisits by vm.templeVisits.collectAsStateWithLifecycle()
+    val ramayanPlanDays by vm.ramayanPlanDays.collectAsStateWithLifecycle()
+    val ramayanCompletedDays by vm.ramayanCompletedDays.collectAsStateWithLifecycle()
+    val sunderkandPlanDays by vm.sunderkandPlanDays.collectAsStateWithLifecycle()
+    val sunderkandCompletedDays by vm.sunderkandCompletedDays.collectAsStateWithLifecycle()
+    val useDevanagariNumerals by vm.useDevanagariNumerals.collectAsStateWithLifecycle()
+    val todaySectionOrder by vm.todaySectionOrder.collectAsStateWithLifecycle()
     val releaseHistory by vm.releaseHistory.collectAsStateWithLifecycle()
     val releaseHistoryLoading by vm.releaseHistoryLoading.collectAsStateWithLifecycle()
 
@@ -280,11 +295,19 @@ private fun PanchangShell(
                 .statusBarsPadding()
         ) {
             if (activeExploreDest != null) {
+                val isHi = appLanguage == AppLanguage.HINDI || appLanguage == AppLanguage.SANSKRIT || appLanguage == AppLanguage.MARATHI
                 val subTitle = when (activeExploreDest) {
                     ExploreDestination.LIVE_DARSHAN -> appStrings.exploreLiveDarshanTitle
                     ExploreDestination.RASHIFAL -> appStrings.exploreRashifalTitle
                     ExploreDestination.KUNDALI -> appStrings.exploreKundaliTitle
                     ExploreDestination.DEVOTIONAL -> appStrings.exploreDevotionalTitle
+                    ExploreDestination.RAMAYAN -> if (isHi) "श्री रामचरितमानस" else "Ramayan Reading Plan"
+                    ExploreDestination.SUNDERKAND -> if (isHi) "श्री सुंदरकांड पाठ" else "Sunderkand Reading Plan"
+                    ExploreDestination.SEARCH -> if (isHi) "त्वरित खोज" else "Global Search"
+                    ExploreDestination.GRAHAN -> if (isHi) "ग्रहण व ग्रह गोचर" else "Grahan & Transits"
+                    ExploreDestination.COMPASS -> if (isHi) "वास्तु कम्पास" else "Vastu Compass"
+                    ExploreDestination.NAAMKARAN -> if (isHi) "नामकरण (नक्षत्र अक्षर)" else "Baby Naming (Naamkaran)"
+                    ExploreDestination.FAMILY_PROFILES -> if (isHi) "परिवार प्रोफ़ाइल" else "Family Profiles"
                     ExploreDestination.MUHURAT_FINDER -> appStrings.exploreMuhuratFinderTitle
                     ExploreDestination.REMINDERS -> appStrings.exploreRemindersTitle
                     ExploreDestination.CALENDAR -> appStrings.calendarTitle
@@ -327,7 +350,8 @@ private fun PanchangShell(
                             )
 
                             ExploreDestination.KUNDALI -> KundaliScreen(
-                                defaultCity = CityLocation.findByName(prefs.selectedCity)
+                                defaultCity = CityLocation.findByName(prefs.selectedCity),
+                                familyProfiles = familyProfiles
                             )
 
                             ExploreDestination.DEVOTIONAL -> DevotionalScreen(
@@ -339,7 +363,72 @@ private fun PanchangShell(
                                 onSelectMantra = vm::selectMantra,
                                 onTapBead = vm::incrementJaap,
                                 onResetJaap = vm::resetJaapCurrent,
-                                onSetJaapTarget = vm::setJaapTarget
+                                onSetJaapTarget = vm::setJaapTarget,
+                                onOpenRamayan = { sunderkand ->
+                                    onSetExploreDest(if (sunderkand) ExploreDestination.SUNDERKAND else ExploreDestination.RAMAYAN)
+                                }
+                            )
+
+                            ExploreDestination.RAMAYAN -> RamayanScreen(
+                                ramayanPlanDays = ramayanPlanDays,
+                                ramayanDoneDays = ramayanCompletedDays,
+                                sunderkandPlanDays = sunderkandPlanDays,
+                                sunderkandDoneDays = sunderkandCompletedDays,
+                                useDevanagariNumerals = useDevanagariNumerals,
+                                onSelectRamayanPlan = vm::setRamayanPlanDays,
+                                onToggleRamayanDay = vm::toggleRamayanDayDone,
+                                onSelectSunderkandPlan = vm::setSunderkandPlanDays,
+                                onToggleSunderkandDay = vm::toggleSunderkandDayDone,
+                                initialSunderkand = false
+                            )
+
+                            ExploreDestination.SUNDERKAND -> RamayanScreen(
+                                ramayanPlanDays = ramayanPlanDays,
+                                ramayanDoneDays = ramayanCompletedDays,
+                                sunderkandPlanDays = sunderkandPlanDays,
+                                sunderkandDoneDays = sunderkandCompletedDays,
+                                useDevanagariNumerals = useDevanagariNumerals,
+                                onSelectRamayanPlan = vm::setRamayanPlanDays,
+                                onToggleRamayanDay = vm::toggleRamayanDayDone,
+                                onSelectSunderkandPlan = vm::setSunderkandPlanDays,
+                                onToggleSunderkandDay = vm::toggleSunderkandDayDone,
+                                initialSunderkand = true
+                            )
+
+                            ExploreDestination.SEARCH -> GlobalSearchScreen(
+                                monthFestivals = monthFestivals,
+                                onOpenTemple = { temple ->
+                                    onSetExploreDest(null)
+                                    onSelectTemple(temple)
+                                    onChangeTab(AppTab.TEMPLES)
+                                },
+                                onOpenRamayan = { sunderkand ->
+                                    onSetExploreDest(if (sunderkand) ExploreDestination.SUNDERKAND else ExploreDestination.RAMAYAN)
+                                },
+                                onOpenDevotional = { onSetExploreDest(ExploreDestination.DEVOTIONAL) },
+                                onOpenCalendar = { onSetExploreDest(ExploreDestination.CALENDAR) }
+                            )
+
+                            ExploreDestination.GRAHAN -> GrahanTransitScreen(
+                                panchang = todayPanchang
+                            )
+
+                            ExploreDestination.COMPASS -> CompassScreen(
+                                panchang = todayPanchang,
+                                userCity = CityLocation.findByName(prefs.selectedCity)
+                            )
+
+                            ExploreDestination.NAAMKARAN -> NaamkaranScreen(
+                                defaultCity = CityLocation.findByName(prefs.selectedCity)
+                            )
+
+                            ExploreDestination.FAMILY_PROFILES -> FamilyProfilesScreen(
+                                profiles = familyProfiles,
+                                activeProfileId = activeProfileId,
+                                defaultCity = CityLocation.findByName(prefs.selectedCity),
+                                onAddProfile = vm::addFamilyProfile,
+                                onDeleteProfile = vm::deleteFamilyProfile,
+                                onActivateProfile = vm::activateFamilyProfile
                             )
 
                             ExploreDestination.MUHURAT_FINDER -> EventMuhuratFinderScreen(
@@ -401,6 +490,9 @@ private fun PanchangShell(
                         language = appLanguage,
                         birthRashi = Rashi.fromCode(prefs.selectedRashi),
                         birthNakshatraIndex = birthNakshatraIndex,
+                        useDevanagariNumerals = useDevanagariNumerals,
+                        todaySectionOrder = todaySectionOrder,
+                        onOpenSearch = { onSetExploreDest(ExploreDestination.SEARCH) },
                         onPrevDay = { vm.shiftDate(-1) },
                         onNextDay = { vm.shiftDate(1) },
                         onJumpToday = { vm.selectDate(LocalDate.now()) },
@@ -428,9 +520,12 @@ private fun PanchangShell(
                         userCity = CityLocation.findByName(prefs.selectedCity),
                         favoriteIds = favoriteTempleIds,
                         checklists = templeChecklists,
+                        templeVisits = templeVisits,
                         onToggleFavorite = vm::toggleFavoriteTemple,
                         onToggleChecklist = vm::toggleChecklistItem,
                         onAddChecklistItem = vm::addChecklistItem,
+                        onSaveTempleVisit = vm::saveTempleVisit,
+                        onDeleteTempleVisit = vm::deleteTempleVisit,
                         onSetAartiReminder = { title, note ->
                             vm.addCustomReminder(title, LocalDate.now().toString(), note, "Aarti")
                         },
@@ -469,9 +564,16 @@ private fun PanchangShell(
                         language = appLanguage,
                         adsEnabled = adsEnabled,
                         birthNakshatraIndex = birthNakshatraIndex,
+                        useDevanagariNumerals = useDevanagariNumerals,
+                        todaySectionOrder = todaySectionOrder,
                         onToggleAds = vm::setAdsEnabled,
                         onManageConsent = vm::resetConsentPrompt,
                         onSelectBirthNakshatra = vm::setBirthNakshatraIndex,
+                        onToggleDevanagariNumerals = vm::setUseDevanagariNumerals,
+                        onSaveTodaySectionOrder = vm::setTodaySectionOrder,
+                        onOpenFamilyProfiles = { onSetExploreDest(ExploreDestination.FAMILY_PROFILES) },
+                        onExportBackup = { uri -> vm.exportBackupToUri(context, uri) },
+                        onImportBackup = { uri -> vm.importBackupFromUri(context, uri) },
                         onOpenWhatsNew = {
                             showWhatsNewDialog = true
                             vm.loadWhatsNewReleases()

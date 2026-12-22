@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -80,6 +81,7 @@ import com.example.data.model.DailyPanchang
 import com.example.data.model.Rashi
 import com.example.data.model.SacredTemple
 import com.example.data.model.TempleCatalog
+import com.example.data.model.TodaySectionKey
 import com.example.data.model.VratEntry
 import com.example.data.model.copy
 import com.example.ui.audio.DevotionalAudioHelper
@@ -94,6 +96,7 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.SpecialYogaAlertsCard
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.NumeralFormatter
 import com.example.ui.i18n.PanchangTermLocalizer
 import com.example.ui.theme.CelestialIndigo
 import com.example.ui.theme.GoldLight
@@ -124,6 +127,9 @@ fun TodayPanchangScreen(
     language: AppLanguage = AppLanguage.ENGLISH,
     birthRashi: Rashi = Rashi.MESHA,
     birthNakshatraIndex: Int = 0,
+    useDevanagariNumerals: Boolean = false,
+    todaySectionOrder: List<TodaySectionKey> = TodaySectionKey.entries,
+    onOpenSearch: () -> Unit = {},
     onScheduleSlotAlert: (title: String, window: String) -> Unit = { _, _ -> },
     onGpsDetect: () -> Unit = {},
     onShareCard: () -> Unit = {}
@@ -131,6 +137,7 @@ fun TodayPanchangScreen(
     val context = LocalContext.current
     val s = LocalAppStrings.current
     val isHi = language == AppLanguage.HINDI || language == AppLanguage.SANSKRIT || language == AppLanguage.MARATHI
+    val fmtNum: (String) -> String = { NumeralFormatter.format(it, useDevanagariNumerals) }
     val l10n = remember(language) { language.copy() }
     var showCityPicker by remember { mutableStateOf(false) }
     var showAddVratDialog by remember { mutableStateOf(false) }
@@ -288,7 +295,7 @@ fun TodayPanchangScreen(
                                 }
                             }
                             StatusPill(
-                                text = if (isHi) "संवत् ${panchang.vikramSamvat}" else "Samvat ${panchang.vikramSamvat}",
+                                text = fmtNum(if (isHi) "संवत् ${panchang.vikramSamvat}" else "Samvat ${panchang.vikramSamvat}"),
                                 containerColor = SacredSaffron.copy(alpha = 0.9f),
                                 contentColor = Color.White
                             )
@@ -306,8 +313,10 @@ fun TodayPanchangScreen(
                                 color = Color(0xFFFFFBF5)
                             )
                             Text(
-                                text = if (isHi) "$locNakshatra (पाद ${panchang.nakshatraPada})  •  ${panchang.tithiEndTime} तक"
-                                else "$locNakshatra (Pada ${panchang.nakshatraPada})  •  Ends ${panchang.tithiEndTime}",
+                                text = fmtNum(
+                                    if (isHi) "$locNakshatra (पाद ${panchang.nakshatraPada})  •  ${panchang.tithiEndTime} तक"
+                                    else "$locNakshatra (Pada ${panchang.nakshatraPada})  •  Ends ${panchang.tithiEndTime}"
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFF3E4CE)
                             )
@@ -372,6 +381,16 @@ fun TodayPanchangScreen(
                         )
                     }
                     IconButton(
+                        onClick = onOpenSearch,
+                        modifier = Modifier.testTag("today_global_search_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search temples, scriptures and festivals",
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    IconButton(
                         onClick = onShareCard,
                         modifier = Modifier.testTag("share_panchang_card_button")
                     ) {
@@ -395,126 +414,140 @@ fun TodayPanchangScreen(
             }
         }
 
-        // Sun & Moon Arc Card
-        item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    DaylightArcCanvas(progress = panchang.daylightProgress)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        CelestialTimeColumn(
-                            icon = Icons.Rounded.WbSunny,
-                            label = s.sunriseLabel,
-                            value = panchang.sunriseTime,
-                            tint = SacredSaffron
+        // Render key middle sections in user-chosen TodaySectionKey order
+        val orderedSections = (todaySectionOrder + TodaySectionKey.entries).distinct()
+        orderedSections.forEach { section ->
+            when (section) {
+                TodaySectionKey.SUN_MOON -> {
+                    item(key = "sec_sun_moon") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                DaylightArcCanvas(progress = panchang.daylightProgress)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    CelestialTimeColumn(
+                                        icon = Icons.Rounded.WbSunny,
+                                        label = s.sunriseLabel,
+                                        value = fmtNum(panchang.sunriseTime),
+                                        tint = SacredSaffron
+                                    )
+                                    CelestialTimeColumn(
+                                        icon = Icons.Rounded.NightsStay,
+                                        label = s.moonriseLabel,
+                                        value = fmtNum(panchang.moonriseTime),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    CelestialTimeColumn(
+                                        icon = Icons.Outlined.WbTwilight,
+                                        label = s.sunsetLabel,
+                                        value = fmtNum(panchang.sunsetTime),
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                TodaySectionKey.LIVE_COUNTDOWN -> {
+                    if (choghadiyaStatus != null || horaStatus != null) {
+                        item(key = "sec_live_countdown") {
+                            LiveSlotCountdownCard(
+                                choghadiyaStatus = choghadiyaStatus,
+                                horaStatus = horaStatus,
+                                onScheduleAlert = onScheduleSlotAlert
+                            )
+                        }
+                    }
+                    item(key = "sec_ad_top") { AdsterraBanner(placementTag = "today_top") }
+                }
+                TodaySectionKey.PANCHANG_GRID -> {
+                    item(key = "sec_panchang_grid") {
+                        SectionHeader(
+                            title = s.panchangElements,
+                            subtitle = "${panchang.calendarSystem.label} • $locRitu"
                         )
-                        CelestialTimeColumn(
-                            icon = Icons.Rounded.NightsStay,
-                            label = s.moonriseLabel,
-                            value = panchang.moonriseTime,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        CelestialTimeColumn(
-                            icon = Icons.Outlined.WbTwilight,
-                            label = s.sunsetLabel,
-                            value = panchang.sunsetTime,
-                            tint = MaterialTheme.colorScheme.secondary
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AngaCard(
+                                    title = s.tithiLabel,
+                                    value = locTithi,
+                                    meta = fmtNum(if (isHi) "$locPaksha • ${panchang.tithiEndTime} तक" else "$locPaksha • Till ${panchang.tithiEndTime}"),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AngaCard(
+                                    title = s.nakshatraLabel,
+                                    value = locNakshatra,
+                                    meta = fmtNum(if (isHi) "पाद ${panchang.nakshatraPada} • ${panchang.nakshatraEndTime} तक" else "Pada ${panchang.nakshatraPada} • Till ${panchang.nakshatraEndTime}"),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AngaCard(
+                                    title = s.yogaLabel,
+                                    value = locYoga,
+                                    meta = locAyana,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AngaCard(
+                                    title = s.karanaLabel,
+                                    value = locKarana,
+                                    meta = fmtNum(if (isHi) "शक संवत् ${panchang.shakaSamvat}" else "Shaka ${panchang.shakaSamvat}"),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AngaCard(
+                                    title = if (isHi) "चंद्र राशि" else "Moon Sign",
+                                    value = "${panchang.moonSign.symbol} $locMoonSign",
+                                    meta = panchang.moonSign.englishName,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AngaCard(
+                                    title = if (isHi) "सूर्य राशि" else "Sun Sign",
+                                    value = "${panchang.sunSign.symbol} $locSunSign",
+                                    meta = if (isHi) "दिशा शूल: ${dishaShool.directionHi}" else "Disha Shool: ${dishaShool.direction}",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+                TodaySectionKey.DISHA_SHOOL -> {
+                    if (specialAlerts.isNotEmpty()) {
+                        item(key = "sec_special_alerts") { SpecialYogaAlertsCard(alerts = specialAlerts) }
+                    }
+                    item(key = "sec_disha_shool") { DishaShoolCard(info = dishaShool) }
+                }
+                TodaySectionKey.PERSONAL_BALA -> {
+                    item(key = "sec_personal_bala") { PersonalBalaCard(bala = personalBala) }
+                    item(key = "sec_subhashitam") {
+                        DailySubhashitamCard(
+                            quote = subhashitam,
+                            onSpeak = { text -> speaker.speak(text, hindiPreferred = isHi) }
                         )
                     }
                 }
-            }
-        }
-
-        // Live Choghadiya & Hora Countdown
-        if (choghadiyaStatus != null || horaStatus != null) {
-            item {
-                LiveSlotCountdownCard(
-                    choghadiyaStatus = choghadiyaStatus,
-                    horaStatus = horaStatus,
-                    onScheduleAlert = onScheduleSlotAlert
-                )
-            }
-        }
-
-        // Adsterra Banner #1 between Sun/Moon and Panchang 5 Angas
-        item { AdsterraBanner(placementTag = "today_top") }
-
-        // Special Vedic Alerts (Panchak, Bhadra, Gand Mool, Siddha Yoga)
-        if (specialAlerts.isNotEmpty()) {
-            item { SpecialYogaAlertsCard(alerts = specialAlerts) }
-        }
-
-        // Five Angas of Panchang
-        item {
-            SectionHeader(
-                title = s.panchangElements,
-                subtitle = "${panchang.calendarSystem.label} • $locRitu"
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AngaCard(
-                        title = s.tithiLabel,
-                        value = locTithi,
-                        meta = if (isHi) "$locPaksha • ${panchang.tithiEndTime} तक" else "$locPaksha • Till ${panchang.tithiEndTime}",
-                        modifier = Modifier.weight(1f)
-                    )
-                    AngaCard(
-                        title = s.nakshatraLabel,
-                        value = locNakshatra,
-                        meta = if (isHi) "पाद ${panchang.nakshatraPada} • ${panchang.nakshatraEndTime} तक" else "Pada ${panchang.nakshatraPada} • Till ${panchang.nakshatraEndTime}",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AngaCard(
-                        title = s.yogaLabel,
-                        value = locYoga,
-                        meta = locAyana,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AngaCard(
-                        title = s.karanaLabel,
-                        value = locKarana,
-                        meta = if (isHi) "शक संवत् ${panchang.shakaSamvat}" else "Shaka ${panchang.shakaSamvat}",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AngaCard(
-                        title = if (isHi) "चंद्र राशि" else "Moon Sign",
-                        value = "${panchang.moonSign.symbol} $locMoonSign",
-                        meta = panchang.moonSign.englishName,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AngaCard(
-                        title = if (isHi) "सूर्य राशि" else "Sun Sign",
-                        value = "${panchang.sunSign.symbol} $locSunSign",
-                        meta = if (isHi) "दिशा शूल: ${dishaShool.directionHi}" else "Disha Shool: ${dishaShool.direction}",
-                        modifier = Modifier.weight(1f)
-                    )
+                TodaySectionKey.VRAT_TRACKER -> {
+                    // Vrat tracker stays below the quick banner as well
                 }
             }
         }
-
-        // Personalized Tarabala & Chandrabala + Disha Shool
-        item { PersonalBalaCard(bala = personalBala) }
-        item { DishaShoolCard(info = dishaShool) }
 
         // Auspicious & Rahu Kaal Highlights
         item {
@@ -618,13 +651,7 @@ fun TodayPanchangScreen(
             }
         }
 
-        // Daily Gita / Subhashitam Card
-        item {
-            DailySubhashitamCard(
-                quote = subhashitam,
-                onSpeak = { text -> speaker.speak(text, hindiPreferred = isHi) }
-            )
-        }
+        // Daily Gita / Subhashitam rendered inside ordered PERSONAL_BALA slot above
 
         // Festivals on this date
         if (panchang.festivals.isNotEmpty()) {

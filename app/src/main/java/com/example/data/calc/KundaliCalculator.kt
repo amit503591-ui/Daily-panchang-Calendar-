@@ -19,6 +19,14 @@ data class PlanetPosition(
     val house: Int
 )
 
+data class VimshottariDashaPeriod(
+    val lord: String,
+    val startYear: Int,
+    val endYear: Int,
+    val durationYears: Int,
+    val isCurrent: Boolean
+)
+
 data class JanamKundali(
     val name: String,
     val birthDate: LocalDate,
@@ -33,7 +41,9 @@ data class JanamKundali(
     val openingMahadasha: String,
     val mangalDosha: Boolean,
     val planets: List<PlanetPosition>,
-    val housePlanets: Map<Int, List<String>>
+    val housePlanets: Map<Int, List<String>>,
+    val signPlanets: Map<Int, List<String>> = emptyMap(),
+    val dashas: List<VimshottariDashaPeriod> = emptyList()
 )
 
 data class KootaScore(
@@ -74,6 +84,8 @@ object KundaliCalculator {
     private val DASHA_LORDS = listOf(
         "Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"
     )
+
+    private val DASHA_YEARS = listOf(7, 20, 6, 10, 7, 18, 16, 19, 17)
 
     // Varna index by Rashi: 3=Brahmin, 2=Kshatriya, 1=Vaishya, 0=Shudra
     private val RASHI_VARNA = listOf(2, 1, 0, 3, 2, 1, 0, 3, 2, 1, 0, 3)
@@ -160,6 +172,15 @@ object KundaliCalculator {
             }
         }
 
+        val signMap = (0..11).associateWith { sIdx ->
+            buildList {
+                if (sIdx == lagnaIdx) add("Lg")
+                positions.filter { it.rashi.ordinal == sIdx }.forEach { add(it.sanskrit) }
+            }
+        }
+
+        val dashaList = computeVimshottariDashas(birthDate, nakIdx, (moonSid - nakIdx * nakSpan) / nakSpan)
+
         return JanamKundali(
             name = name.ifBlank { "Native" },
             birthDate = birthDate,
@@ -174,8 +195,36 @@ object KundaliCalculator {
             openingMahadasha = DASHA_LORDS[nakIdx % 9],
             mangalDosha = mangalDosha,
             planets = positions,
-            housePlanets = houseMap
+            housePlanets = houseMap,
+            signPlanets = signMap,
+            dashas = dashaList
         )
+    }
+
+    private fun computeVimshottariDashas(
+        birthDate: LocalDate,
+        nakIdx: Int,
+        fractionElapsed: Double
+    ): List<VimshottariDashaPeriod> {
+        val currentYear = LocalDate.now().year
+        val startLordIdx = nakIdx % 9
+        val balanceFraction = (1.0 - fractionElapsed).coerceIn(0.05, 1.0)
+        var cursorYear = birthDate.year
+        return (0 until 9).map { offset ->
+            val idx = (startLordIdx + offset) % 9
+            val fullYears = DASHA_YEARS[idx]
+            val dur = if (offset == 0) kotlin.math.max(1, (fullYears * balanceFraction).toInt()) else fullYears
+            val endY = cursorYear + dur
+            val period = VimshottariDashaPeriod(
+                lord = DASHA_LORDS[idx],
+                startYear = cursorYear,
+                endYear = endY,
+                durationYears = dur,
+                isCurrent = currentYear in cursorYear until endY
+            )
+            cursorYear = endY
+            period
+        }
     }
 
     fun computeGunMilan(bride: JanamKundali, groom: JanamKundali): GunMilanResult {

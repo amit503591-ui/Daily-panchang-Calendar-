@@ -63,6 +63,53 @@ object DevotionalAudioHelper {
         }
     }
 
+    fun playConchShankh(scope: CoroutineScope) {
+        scope.launch(Dispatchers.Default) {
+            runCatching {
+                val sampleRate = 22050
+                val durationSec = 2.0
+                val numSamples = (sampleRate * durationSec).toInt()
+                val samples = ShortArray(numSamples)
+                for (i in 0 until numSamples) {
+                    val t = i.toDouble() / sampleRate
+                    val attack = (t / 0.25).coerceIn(0.0, 1.0)
+                    val release = ((durationSec - t) / 0.45).coerceIn(0.0, 1.0)
+                    val env = attack * release
+                    val vibrato = 1.0 + 0.008 * sin(2.0 * PI * 4.5 * t)
+                    val base = 220.0 * vibrato
+                    val wave = 0.60 * sin(2.0 * PI * base * t) +
+                        0.28 * sin(2.0 * PI * (base * 2.0) * t) +
+                        0.12 * sin(2.0 * PI * (base * 3.0) * t)
+                    val v = (wave * env * Short.MAX_VALUE * 0.42).toInt()
+                        .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    samples[i] = v.toShort()
+                }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(samples.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(samples, 0, samples.size)
+                track.play()
+                Thread.sleep((durationSec * 1000).toLong())
+                track.stop()
+                track.release()
+            }
+        }
+    }
+
     class ChantingSpeaker(context: Context) {
         private var ready = false
         private var tts: TextToSpeech? = null

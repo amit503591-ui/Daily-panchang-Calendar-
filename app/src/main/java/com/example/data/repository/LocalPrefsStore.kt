@@ -13,12 +13,15 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.CalendarSystem
 import com.example.data.model.CityLocation
 import com.example.data.model.CustomReminder
+import com.example.data.model.FamilyProfile
 import com.example.data.model.FestivalReminderType
 import com.example.data.model.MuhuratCategory
 import com.example.data.model.Rashi
 import com.example.data.model.SavedMuhurat
 import com.example.data.model.TempleDefaultChecklist
 import com.example.data.model.TempleTripChecklistItem
+import com.example.data.model.TempleVisitLog
+import com.example.data.model.TodaySectionKey
 import com.example.data.model.UserPreferences
 import com.example.data.model.VratEntry
 import com.example.ui.theme.AppColorTheme
@@ -71,6 +74,15 @@ class LocalPrefsStore(private val context: Context) {
     private val keyJaapTarget = intPreferencesKey("jaap_sankalpa_target")
     private val keyJaapStreak = intPreferencesKey("jaap_streak_days")
     private val keyLastJaapDate = stringPreferencesKey("jaap_last_date_iso")
+    private val keyFamilyProfiles = stringPreferencesKey("family_profiles_json")
+    private val keyActiveProfileId = stringPreferencesKey("active_family_profile_id")
+    private val keyTempleVisits = stringPreferencesKey("temple_visits_json")
+    private val keyRamayanPlanDays = intPreferencesKey("ramayan_plan_days")
+    private val keyRamayanDoneDays = stringPreferencesKey("ramayan_done_days_json")
+    private val keySunderkandPlanDays = intPreferencesKey("sunderkand_plan_days")
+    private val keySunderkandDoneDays = stringPreferencesKey("sunderkand_done_days_json")
+    private val keyDevanagariNumerals = booleanPreferencesKey("use_devanagari_numerals")
+    private val keyTodaySectionOrder = stringPreferencesKey("today_section_order_json")
 
     val lastUpdateCheckMs: Flow<Long> = context.panchangDataStore.data.map { prefs ->
         prefs[keyLastUpdateCheck] ?: 0L
@@ -169,6 +181,43 @@ class LocalPrefsStore(private val context: Context) {
 
     val jaapStreakDays: Flow<Int> = context.panchangDataStore.data.map { prefs ->
         prefs[keyJaapStreak] ?: 0
+    }
+
+    val familyProfiles: Flow<List<FamilyProfile>> = context.panchangDataStore.data.map { prefs ->
+        decodeFamilyProfiles(prefs[keyFamilyProfiles].orEmpty())
+    }
+
+    val activeProfileId: Flow<String> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyActiveProfileId].orEmpty()
+    }
+
+    val templeVisits: Flow<List<TempleVisitLog>> = context.panchangDataStore.data.map { prefs ->
+        decodeTempleVisits(prefs[keyTempleVisits].orEmpty())
+    }
+
+    val ramayanPlanDays: Flow<Int> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyRamayanPlanDays] ?: 9
+    }
+
+    val ramayanCompletedDays: Flow<Set<Int>> = context.panchangDataStore.data.map { prefs ->
+        decodeIntSet(prefs[keyRamayanDoneDays].orEmpty())
+    }
+
+    val sunderkandPlanDays: Flow<Int> = context.panchangDataStore.data.map { prefs ->
+        prefs[keySunderkandPlanDays] ?: 1
+    }
+
+    val sunderkandCompletedDays: Flow<Set<Int>> = context.panchangDataStore.data.map { prefs ->
+        decodeIntSet(prefs[keySunderkandDoneDays].orEmpty())
+    }
+
+    val useDevanagariNumerals: Flow<Boolean> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyDevanagariNumerals] ?: false
+    }
+
+    val todaySectionOrder: Flow<List<TodaySectionKey>> = context.panchangDataStore.data.map { prefs ->
+        val raw = prefs[keyTodaySectionOrder].orEmpty()
+        decodeSectionOrder(raw)
     }
 
     suspend fun cacheNotificationSettings(
@@ -463,6 +512,264 @@ class LocalPrefsStore(private val context: Context) {
         context.panchangDataStore.edit { prefs ->
             prefs[keyJaapTarget] = target.coerceIn(108, 1_000_000)
         }
+    }
+
+    suspend fun addFamilyProfile(profile: FamilyProfile) {
+        context.panchangDataStore.edit { prefs ->
+            val list = decodeFamilyProfiles(prefs[keyFamilyProfiles].orEmpty())
+                .filterNot { it.id == profile.id }
+                .toMutableList()
+            list.add(0, profile.copy(name = profile.name.trim().take(60), relation = profile.relation.trim().take(40)))
+            prefs[keyFamilyProfiles] = encodeFamilyProfiles(list)
+        }
+    }
+
+    suspend fun deleteFamilyProfile(id: String) {
+        context.panchangDataStore.edit { prefs ->
+            val list = decodeFamilyProfiles(prefs[keyFamilyProfiles].orEmpty()).filterNot { it.id == id }
+            prefs[keyFamilyProfiles] = encodeFamilyProfiles(list)
+            if (prefs[keyActiveProfileId] == id) prefs[keyActiveProfileId] = ""
+        }
+    }
+
+    suspend fun setActiveProfileId(id: String) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyActiveProfileId] = id
+        }
+    }
+
+    suspend fun upsertTempleVisit(log: TempleVisitLog) {
+        context.panchangDataStore.edit { prefs ->
+            val list = decodeTempleVisits(prefs[keyTempleVisits].orEmpty())
+                .filterNot { it.templeId == log.templeId && it.id == log.id }
+                .toMutableList()
+            list.add(0, log.copy(notes = log.notes.trim().take(600)))
+            prefs[keyTempleVisits] = encodeTempleVisits(list.sortedByDescending { it.visitedDateIso })
+        }
+    }
+
+    suspend fun deleteTempleVisit(id: String) {
+        context.panchangDataStore.edit { prefs ->
+            val list = decodeTempleVisits(prefs[keyTempleVisits].orEmpty()).filterNot { it.id == id }
+            prefs[keyTempleVisits] = encodeTempleVisits(list)
+        }
+    }
+
+    suspend fun setRamayanPlanDays(days: Int) {
+        val safe = if (days in listOf(1, 7, 9, 30)) days else 9
+        context.panchangDataStore.edit { prefs ->
+            if ((prefs[keyRamayanPlanDays] ?: 9) != safe) {
+                prefs[keyRamayanPlanDays] = safe
+                prefs[keyRamayanDoneDays] = "[]"
+            }
+        }
+    }
+
+    suspend fun toggleRamayanDayDone(day: Int) {
+        context.panchangDataStore.edit { prefs ->
+            val set = decodeIntSet(prefs[keyRamayanDoneDays].orEmpty()).toMutableSet()
+            if (!set.add(day)) set.remove(day)
+            prefs[keyRamayanDoneDays] = JSONArray(set.sorted()).toString()
+        }
+    }
+
+    suspend fun setSunderkandPlanDays(days: Int) {
+        val safe = if (days in listOf(1, 7, 9, 30)) days else 1
+        context.panchangDataStore.edit { prefs ->
+            if ((prefs[keySunderkandPlanDays] ?: 1) != safe) {
+                prefs[keySunderkandPlanDays] = safe
+                prefs[keySunderkandDoneDays] = "[]"
+            }
+        }
+    }
+
+    suspend fun toggleSunderkandDayDone(day: Int) {
+        context.panchangDataStore.edit { prefs ->
+            val set = decodeIntSet(prefs[keySunderkandDoneDays].orEmpty()).toMutableSet()
+            if (!set.add(day)) set.remove(day)
+            prefs[keySunderkandDoneDays] = JSONArray(set.sorted()).toString()
+        }
+    }
+
+    suspend fun setUseDevanagariNumerals(enabled: Boolean) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyDevanagariNumerals] = enabled
+        }
+    }
+
+    suspend fun setTodaySectionOrder(order: List<TodaySectionKey>) {
+        val full = (order + TodaySectionKey.entries).distinct()
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyTodaySectionOrder] = JSONArray(full.map { it.name }).toString()
+        }
+    }
+
+    suspend fun exportAllDataJson(): String {
+        val p = context.panchangDataStore.data.first()
+        return JSONObject().apply {
+            put("app", "SuryaPanchang")
+            put("schemaVersion", 2)
+            put("exportedAtEpochMs", System.currentTimeMillis())
+            put("rashi", p[keyRashi] ?: Rashi.MESHA.code)
+            put("city", p[keyCity] ?: CityLocation.DEFAULT.name)
+            put("calendarSystem", p[keyCalendarSystem] ?: CalendarSystem.PURNIMANTA.name)
+            put("language", p[keyAppLanguage] ?: AppLanguage.ENGLISH.code)
+            put("birthNakshatra", p[keyBirthNakshatra] ?: 0)
+            put("devanagariNumerals", p[keyDevanagariNumerals] ?: false)
+            put("jaapCount", p[keyJaapCount] ?: 0)
+            put("jaapMalas", p[keyJaapMalas] ?: 0)
+            put("jaapTarget", p[keyJaapTarget] ?: 108)
+            put("jaapStreak", p[keyJaapStreak] ?: 0)
+            put("ramayanPlanDays", p[keyRamayanPlanDays] ?: 9)
+            put("ramayanDoneDays", p[keyRamayanDoneDays] ?: "[]")
+            put("sunderkandPlanDays", p[keySunderkandPlanDays] ?: 1)
+            put("sunderkandDoneDays", p[keySunderkandDoneDays] ?: "[]")
+            put("muhurats", p[keyLocalMuhurats] ?: "[]")
+            put("vrats", p[keyLocalVrats] ?: "[]")
+            put("favTemples", p[keyFavTemples] ?: "[]")
+            put("templeChecklists", p[keyTempleChecklists] ?: "{}")
+            put("templeVisits", p[keyTempleVisits] ?: "[]")
+            put("familyProfiles", p[keyFamilyProfiles] ?: "[]")
+            put("customReminders", p[keyCustomReminders] ?: "[]")
+            put("festivalReminders", p[keyFestivalReminders] ?: "[]")
+            put("todaySectionOrder", p[keyTodaySectionOrder] ?: "[]")
+        }.toString(2)
+    }
+
+    suspend fun importAllDataJson(raw: String): Result<Int> = runCatching {
+        require(raw.length <= 1_000_000) { "Backup file exceeds 1 MB limit." }
+        val root = JSONObject(raw)
+        require(root.optString("app") == "SuryaPanchang") { "Unrecognized backup format." }
+        var restored = 0
+        context.panchangDataStore.edit { p ->
+            root.optString("rashi").takeIf { it.isNotBlank() }?.let { p[keyRashi] = Rashi.fromCode(it).code; restored++ }
+            root.optString("city").takeIf { it.isNotBlank() }?.let { p[keyCity] = CityLocation.findByName(it).name; restored++ }
+            root.optString("calendarSystem").takeIf { it.isNotBlank() }?.let { p[keyCalendarSystem] = it; restored++ }
+            root.optString("language").takeIf { it.isNotBlank() }?.let { p[keyAppLanguage] = AppLanguage.fromCode(it).code; restored++ }
+            if (root.has("birthNakshatra")) { p[keyBirthNakshatra] = root.optInt("birthNakshatra", 0).coerceIn(0, 26); restored++ }
+            if (root.has("devanagariNumerals")) { p[keyDevanagariNumerals] = root.optBoolean("devanagariNumerals", false); restored++ }
+            if (root.has("jaapCount")) { p[keyJaapCount] = root.optInt("jaapCount", 0).coerceAtLeast(0); restored++ }
+            if (root.has("jaapMalas")) { p[keyJaapMalas] = root.optInt("jaapMalas", 0).coerceAtLeast(0); restored++ }
+            if (root.has("jaapTarget")) { p[keyJaapTarget] = root.optInt("jaapTarget", 108).coerceIn(108, 1_000_000); restored++ }
+            if (root.has("jaapStreak")) { p[keyJaapStreak] = root.optInt("jaapStreak", 0).coerceAtLeast(0); restored++ }
+            if (root.has("ramayanPlanDays")) { p[keyRamayanPlanDays] = root.optInt("ramayanPlanDays", 9).takeIf { it in listOf(1, 7, 9, 30) } ?: 9; restored++ }
+            root.optString("ramayanDoneDays").takeIf { it.startsWith("[") }?.let { p[keyRamayanDoneDays] = it; restored++ }
+            if (root.has("sunderkandPlanDays")) { p[keySunderkandPlanDays] = root.optInt("sunderkandPlanDays", 1).takeIf { it in listOf(1, 7, 9, 30) } ?: 1; restored++ }
+            root.optString("sunderkandDoneDays").takeIf { it.startsWith("[") }?.let { p[keySunderkandDoneDays] = it; restored++ }
+            root.optString("muhurats").takeIf { it.startsWith("[") }?.let { p[keyLocalMuhurats] = it; restored++ }
+            root.optString("vrats").takeIf { it.startsWith("[") }?.let { p[keyLocalVrats] = it; restored++ }
+            root.optString("favTemples").takeIf { it.startsWith("[") }?.let { p[keyFavTemples] = it; restored++ }
+            root.optString("templeChecklists").takeIf { it.startsWith("{") }?.let { p[keyTempleChecklists] = it; restored++ }
+            root.optString("templeVisits").takeIf { it.startsWith("[") }?.let { p[keyTempleVisits] = it; restored++ }
+            root.optString("familyProfiles").takeIf { it.startsWith("[") }?.let { p[keyFamilyProfiles] = it; restored++ }
+            root.optString("customReminders").takeIf { it.startsWith("[") }?.let { p[keyCustomReminders] = it; restored++ }
+            root.optString("festivalReminders").takeIf { it.startsWith("[") }?.let { p[keyFestivalReminders] = it; restored++ }
+            root.optString("todaySectionOrder").takeIf { it.startsWith("[") }?.let { p[keyTodaySectionOrder] = it; restored++ }
+        }
+        restored
+    }
+
+    private fun decodeIntSet(raw: String): Set<Int> {
+        if (raw.isBlank()) return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) add(arr.optInt(i))
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    private fun decodeSectionOrder(raw: String): List<TodaySectionKey> {
+        val defaults = TodaySectionKey.entries
+        if (raw.isBlank()) return defaults
+        return runCatching {
+            val arr = JSONArray(raw)
+            val parsed = buildList {
+                for (i in 0 until arr.length()) {
+                    val name = arr.optString(i)
+                    TodaySectionKey.entries.firstOrNull { it.name == name }?.let(::add)
+                }
+            }
+            (parsed + defaults).distinct()
+        }.getOrDefault(defaults)
+    }
+
+    private fun encodeFamilyProfiles(list: List<FamilyProfile>): String {
+        val arr = JSONArray()
+        list.forEach { fp ->
+            arr.put(JSONObject().apply {
+                put("id", fp.id)
+                put("name", fp.name)
+                put("relation", fp.relation)
+                put("birthDateIso", fp.birthDateIso)
+                put("birthTimeIso", fp.birthTimeIso)
+                put("cityName", fp.cityName)
+                put("rashiCode", fp.rashiCode)
+                put("nakshatraIndex", fp.nakshatraIndex)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun decodeFamilyProfiles(raw: String): List<FamilyProfile> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        FamilyProfile(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            relation = o.optString("relation", "Self"),
+                            birthDateIso = o.optString("birthDateIso", "1995-01-01"),
+                            birthTimeIso = o.optString("birthTimeIso", "08:00"),
+                            cityName = o.optString("cityName", CityLocation.DEFAULT.name),
+                            rashiCode = o.optString("rashiCode", Rashi.MESHA.code),
+                            nakshatraIndex = o.optInt("nakshatraIndex", 0).coerceIn(0, 26)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeTempleVisits(list: List<TempleVisitLog>): String {
+        val arr = JSONArray()
+        list.forEach { v ->
+            arr.put(JSONObject().apply {
+                put("id", v.id)
+                put("templeId", v.templeId)
+                put("templeName", v.templeName)
+                put("visitedDateIso", v.visitedDateIso)
+                put("notes", v.notes)
+                put("photoUri", v.photoUri)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun decodeTempleVisits(raw: String): List<TempleVisitLog> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        TempleVisitLog(
+                            id = o.optString("id"),
+                            templeId = o.optString("templeId"),
+                            templeName = o.optString("templeName"),
+                            visitedDateIso = o.optString("visitedDateIso"),
+                            notes = o.optString("notes"),
+                            photoUri = o.optString("photoUri")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun decodeStringSet(raw: String): Set<String> {

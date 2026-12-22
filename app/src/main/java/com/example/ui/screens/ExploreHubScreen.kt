@@ -17,12 +17,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Brightness3
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
@@ -37,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppLanguage
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.i18n.LocalAppStrings
@@ -46,6 +53,13 @@ enum class ExploreDestination {
     RASHIFAL,
     KUNDALI,
     DEVOTIONAL,
+    RAMAYAN,
+    SUNDERKAND,
+    SEARCH,
+    GRAHAN,
+    COMPASS,
+    NAAMKARAN,
+    FAMILY_PROFILES,
     MUHURAT_FINDER,
     REMINDERS,
     CALENDAR
@@ -58,6 +72,7 @@ fun ExploreHubScreen(
     onExportCalendarIcs: () -> Unit = {}
 ) {
     val s = LocalAppStrings.current
+    val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -70,6 +85,33 @@ fun ExploreHubScreen(
             )
         }
 
+        item {
+            HubCard(
+                icon = Icons.Rounded.Search,
+                title = if (isHi) "त्वरित खोज (मंदिर, पाठ व पर्व)" else "Global Search",
+                subtitle = if (isHi) "121 मंदिर, रामायण, सुंदरकांड, आरती और व्रत एक साथ खोजें" else "Search 121 temples, Ramayan, Sunderkand, Aarti & festivals",
+                tag = "explore_global_search",
+                onClick = { onNavigate(ExploreDestination.SEARCH) }
+            )
+        }
+        item {
+            HubCard(
+                icon = Icons.Rounded.AutoStories,
+                title = if (isHi) "श्री रामचरितमानस (रामायण)" else "Ramayan Reading Plan",
+                subtitle = if (isHi) "7 कांड • 1 / 7 / 9 / 30 दिन का पारायण विभाजन व ऑडियो" else "7 Kandas divided into 1, 7, 9, or 30 day reading plans",
+                tag = "explore_ramayan",
+                onClick = { onNavigate(ExploreDestination.RAMAYAN) }
+            )
+        }
+        item {
+            HubCard(
+                icon = Icons.Rounded.AutoStories,
+                title = if (isHi) "श्री सुंदरकांड पाठ" else "Sunderkand Reading Plan",
+                subtitle = if (isHi) "12 प्रसंग • 1 / 7 / 9 / 30 दिन की क्रमबद्ध पाठ योजना" else "12 verses divided cleanly into 1, 7, 9, or 30 day plans",
+                tag = "explore_sunderkand",
+                onClick = { onNavigate(ExploreDestination.SUNDERKAND) }
+            )
+        }
         item {
             HubCard(
                 icon = Icons.Rounded.LiveTv,
@@ -109,6 +151,42 @@ fun ExploreHubScreen(
 
         item { AdsterraBanner(placementTag = "explore_mid") }
 
+        item {
+            HubCard(
+                icon = Icons.Rounded.Brightness3,
+                title = if (isHi) "ग्रहण, सूतक एवं ग्रह गोचर" else "Grahan, Sutak & Transits",
+                subtitle = if (isHi) "एकादशी पारण, सूर्य/चंद्र ग्रहण और प्रमुख राशि परिवर्तन" else "Ekadashi Parana, 2026–28 eclipses & planetary Gochar",
+                tag = "explore_grahan",
+                onClick = { onNavigate(ExploreDestination.GRAHAN) }
+            )
+        }
+        item {
+            HubCard(
+                icon = Icons.Rounded.Explore,
+                title = if (isHi) "वास्तु कम्पास एवं दिशा शूल" else "Vastu & Temple Compass",
+                subtitle = if (isHi) "लाइव सेंसर दिशा सूचक, ईशान कोण और मंदिर की दिशा" else "Live magnetometer dial, Disha Shool & shrine bearing",
+                tag = "explore_compass",
+                onClick = { onNavigate(ExploreDestination.COMPASS) }
+            )
+        }
+        item {
+            HubCard(
+                icon = Icons.Rounded.ChildCare,
+                title = if (isHi) "नामकरण (नक्षत्र एवं अक्षर)" else "Baby Naming (Naamkaran)",
+                subtitle = if (isHi) "जन्म तिथि से नक्षत्र, पाद, शुभ अक्षर और नाम सुझाव" else "Find Janma Nakshatra, Pada syllable & Vedic baby names",
+                tag = "explore_naamkaran",
+                onClick = { onNavigate(ExploreDestination.NAAMKARAN) }
+            )
+        }
+        item {
+            HubCard(
+                icon = Icons.Rounded.Groups,
+                title = if (isHi) "परिवार जन्म प्रोफ़ाइल" else "Family Profiles",
+                subtitle = if (isHi) "सदस्यों की जन्म तिथि सहेजें — तुरंत राशि व कुंडली बदलें" else "Switch Rashi, Tarabala & Kundali across saved members",
+                tag = "explore_family_profiles",
+                onClick = { onNavigate(ExploreDestination.FAMILY_PROFILES) }
+            )
+        }
         item {
             HubCard(
                 icon = Icons.Rounded.EventAvailable,

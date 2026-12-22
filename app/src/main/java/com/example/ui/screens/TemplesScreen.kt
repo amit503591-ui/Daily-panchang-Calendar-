@@ -1,8 +1,14 @@
 package com.example.ui.screens
 
+import android.app.DatePickerDialog
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,6 +39,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -43,6 +50,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewList
@@ -70,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -87,6 +96,7 @@ import com.example.data.model.SacredTemple
 import com.example.data.model.TempleCatalog
 import com.example.data.model.TempleDefaultChecklist
 import com.example.data.model.TempleTripChecklistItem
+import com.example.data.model.TempleVisitLog
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
@@ -95,9 +105,11 @@ import com.example.ui.components.YouTubeLiveDarshanPlayer
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.CelestialIndigo
 import com.example.ui.theme.GoldLight
+import java.time.LocalDate
+import java.util.UUID
 
 private val TEMPLE_FILTERS = listOf(
-    "All", "Favorites", "Jyotirlinga", "Char Dham", "Vaishnava", "Shakti",
+    "All", "Favorites", "Visited", "Jyotirlinga", "Char Dham", "Vaishnava", "Shakti",
     "Ashtavinayak", "Ganesha", "Pancha Bhoota", "Hanuman", "Surya", "Navagraha", "UNESCO"
 )
 
@@ -108,18 +120,25 @@ fun TemplesScreen(
     userCity: CityLocation = CityLocation.DEFAULT,
     favoriteIds: Set<String> = emptySet(),
     checklists: Map<String, List<TempleTripChecklistItem>> = emptyMap(),
+    templeVisits: List<TempleVisitLog> = emptyList(),
     onToggleFavorite: (String) -> Unit = {},
     onToggleChecklist: (templeId: String, itemId: String, checked: Boolean) -> Unit = { _, _, _ -> },
     onAddChecklistItem: (templeId: String, label: String) -> Unit = { _, _ -> },
+    onSaveTempleVisit: (TempleVisitLog) -> Unit = {},
+    onDeleteTempleVisit: (String) -> Unit = {},
     onSetAartiReminder: (title: String, note: String) -> Unit = { _, _ -> },
     onOpenLiveDarshan: () -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
+    val visitedIds = remember(templeVisits) { templeVisits.map { it.templeId }.toSet() }
 
     if (selectedTemple != null) {
         BackHandler { onSelectTemple(null) }
         val items = checklists[selectedTemple.id] ?: TempleDefaultChecklist.defaultsFor(selectedTemple.id)
+        val visitsForTemple = remember(templeVisits, selectedTemple.id) {
+            templeVisits.filter { it.templeId == selectedTemple.id }
+        }
         val distKm = remember(selectedTemple.id, userCity) {
             VedicExtrasCalculator.haversineKm(userCity.latitude, userCity.longitude, selectedTemple.latitude, selectedTemple.longitude)
         }
@@ -129,9 +148,12 @@ fun TemplesScreen(
             userCityName = userCity.name,
             isFavorite = selectedTemple.id in favoriteIds,
             checklistItems = items,
+            visitLogs = visitsForTemple,
             onToggleFavorite = { onToggleFavorite(selectedTemple.id) },
             onToggleChecklist = { itemId, checked -> onToggleChecklist(selectedTemple.id, itemId, checked) },
             onAddChecklistItem = { label -> onAddChecklistItem(selectedTemple.id, label) },
+            onSaveVisit = onSaveTempleVisit,
+            onDeleteVisit = onDeleteTempleVisit,
             onSetAartiReminder = onSetAartiReminder,
             onBack = { onSelectTemple(null) }
         )
@@ -149,11 +171,12 @@ fun TemplesScreen(
         }
     }
 
-    val filteredTemples = remember(searchQuery, activeFilter, favoriteIds, sortByNearby, distancesById) {
+    val filteredTemples = remember(searchQuery, activeFilter, favoriteIds, visitedIds, sortByNearby, distancesById) {
         val base = TempleCatalog.ALL.filter { t ->
             val matchesFilter = when (activeFilter) {
                 "All" -> true
                 "Favorites" -> t.id in favoriteIds
+                "Visited" -> t.id in visitedIds
                 else -> t.category.contains(activeFilter, ignoreCase = true)
             }
             val q = searchQuery.trim()
@@ -173,18 +196,30 @@ fun TemplesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "${s.sacredTemplesTitle} (${TempleCatalog.ALL.size})",
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Text(
-                    text = if (isHi) "${TempleCatalog.ALL.size}+ मंदिर, लाइव YouTube दर्शन, दूरी व मानचित्र"
-                    else "Explore ${TempleCatalog.ALL.size}+ shrines, live YouTube darshan, map & checklists",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isHi) "${TempleCatalog.ALL.size}+ मंदिर, लाइव दर्शन व यात्रा डायरी"
+                        else "Explore ${TempleCatalog.ALL.size}+ shrines, live darshan & diary",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatusPill(
+                        text = if (isHi) "${visitedIds.size}/${TempleCatalog.ALL.size} दर्शन पूर्ण" else "${visitedIds.size} / ${TempleCatalog.ALL.size} visited",
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
             }
         }
 
@@ -262,6 +297,8 @@ fun TemplesScreen(
                         label == "All" -> s.all
                         label == "Favorites" && favoriteIds.isNotEmpty() -> "${s.favorites} (${favoriteIds.size})"
                         label == "Favorites" -> s.favorites
+                        label == "Visited" && visitedIds.isNotEmpty() -> if (isHi) "दर्शन पूर्ण (${visitedIds.size})" else "Visited (${visitedIds.size})"
+                        label == "Visited" -> if (isHi) "दर्शन पूर्ण" else "Visited"
                         else -> label
                     }
                     FilterChip(
@@ -269,6 +306,8 @@ fun TemplesScreen(
                         onClick = { activeFilter = label },
                         leadingIcon = if (label == "Favorites") {
                             { Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                        } else if (label == "Visited") {
+                            { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null, modifier = Modifier.size(15.dp)) }
                         } else null,
                         label = { Text(chipText) },
                         modifier = Modifier.testTag("temple_filter_${label.lowercase().replace(" ", "_")}")
@@ -501,9 +540,12 @@ private fun TempleDetailScreen(
     userCityName: String,
     isFavorite: Boolean,
     checklistItems: List<TempleTripChecklistItem>,
+    visitLogs: List<TempleVisitLog>,
     onToggleFavorite: () -> Unit,
     onToggleChecklist: (itemId: String, checked: Boolean) -> Unit,
     onAddChecklistItem: (label: String) -> Unit,
+    onSaveVisit: (TempleVisitLog) -> Unit,
+    onDeleteVisit: (String) -> Unit,
     onSetAartiReminder: (title: String, note: String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -513,6 +555,19 @@ private fun TempleDetailScreen(
     val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
     val aartiTimings = remember { VedicExtrasCalculator.standardAartiTimings() }
     var newChecklistLabel by remember { mutableStateOf("") }
+    var visitDate by remember { mutableStateOf(LocalDate.now()) }
+    var visitNotes by remember { mutableStateOf("") }
+    var visitPhotoUri by remember { mutableStateOf("") }
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            visitPhotoUri = uri.toString()
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -934,9 +989,161 @@ private fun TempleDetailScreen(
                     }
                 }
 
+                // Pilgrimage Visit Journal with zero-permission Photo Picker
+                SectionHeader(
+                    title = if (isHi) "तीर्थ यात्रा डायरी एवं फोटो" else "Pilgrimage Visit Journal",
+                    subtitle = if (isHi) "दर्शन तिथि, प्रसाद अनुभव और फोटो केवल आपके डिवाइस पर" else "Log darshan dates, notes & photos privately on device"
+                )
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    DatePickerDialog(
+                                        context,
+                                        { _, y, m, d -> visitDate = LocalDate.of(y, m + 1, d) },
+                                        visitDate.year, visitDate.monthValue - 1, visitDate.dayOfMonth
+                                    ).show()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(visitDate.toString())
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    photoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("temple_journal_pick_photo")
+                            ) {
+                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (visitPhotoUri.isBlank()) (if (isHi) "फोटो जोड़ें" else "Attach Photo") else (if (isHi) "फोटो बदलो" else "Change Photo"))
+                            }
+                        }
+                        if (visitPhotoUri.isNotBlank()) {
+                            JournalPhotoThumbnail(uriString = visitPhotoUri, contentDescription = temple.name)
+                        }
+                        OutlinedTextField(
+                            value = visitNotes,
+                            onValueChange = { if (it.length <= 500) visitNotes = it },
+                            placeholder = { Text(if (isHi) "दर्शन अनुभव, प्रसाद या प्रार्थना नोट…" else "Darshan experience, prasadam or prayer notes…") },
+                            minLines = 2,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("temple_journal_notes_input")
+                        )
+                        Button(
+                            onClick = {
+                                onSaveVisit(
+                                    TempleVisitLog(
+                                        id = UUID.randomUUID().toString(),
+                                        templeId = temple.id,
+                                        templeName = temple.name,
+                                        visitedDateIso = visitDate.toString(),
+                                        notes = visitNotes.ifBlank { if (isHi) "दर्शन पूर्ण" else "Darshan completed" },
+                                        photoUri = visitPhotoUri
+                                    )
+                                )
+                                visitNotes = ""
+                                visitPhotoUri = ""
+                                Toast.makeText(context, if (isHi) "यात्रा अनुभव सहेजा गया" else "Visit logged locally", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("temple_journal_save_button")
+                        ) {
+                            Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isHi) "दर्शन लॉग सहेजें" else "Save Darshan Visit")
+                        }
+                        if (visitLogs.isNotEmpty()) {
+                            visitLogs.forEach { log ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = log.visitedDateIso,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            IconButton(onClick = { onDeleteVisit(log.id) }) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Delete visit log",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                        if (log.photoUri.isNotBlank()) {
+                                            JournalPhotoThumbnail(uriString = log.photoUri, contentDescription = log.templeName)
+                                        }
+                                        Text(log.notes, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 AdsterraBanner(placementTag = "temple_detail_bottom")
             }
         }
+    }
+}
+
+@Composable
+private fun JournalPhotoThumbnail(uriString: String, contentDescription: String) {
+    val context = LocalContext.current
+    val bitmap: Bitmap? = remember(uriString) {
+        runCatching {
+            val uri = Uri.parse(uriString)
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            }
+            var sample = 1
+            while (opts.outWidth / sample > 800 || opts.outHeight / sample > 800) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            }
+        }.getOrNull()
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+                .clip(RoundedCornerShape(12.dp))
+        )
     }
 }
 

@@ -5,7 +5,11 @@ enum class FestivalReminderType(val title: String, val subtitle: String) {
     PRADOSH("Pradosh Vrat", "Trayodashi twilight Shiva puja alert"),
     PURNIMA("Purnima", "Full moon Satyanarayan puja & charity"),
     AMAVASYA("Amavasya", "New moon Tarpan & ancestral prayers"),
-    SANKASHTI("Sankashti Chaturthi", "Monthly Ganesha moonrise fast alert")
+    SANKASHTI("Sankashti Chaturthi", "Monthly Ganesha moonrise fast alert"),
+    RAHU_KAAL_10M("Rahu Kaal (10-min warning)", "Alert 10 minutes before Rahu Kaal begins"),
+    ABHIJIT_START("Abhijit Muhurat Start", "Daily midday auspicious window alert"),
+    EKADASHI_PARANA("Ekadashi Parana Window", "Morning Dwadashi fast-breaking alert"),
+    SANKASHTI_MOONRISE("Sankashti Moonrise", "Evening Arghya reminder before moonrise")
 }
 
 data class CustomReminder(

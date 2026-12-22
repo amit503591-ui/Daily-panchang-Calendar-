@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,6 +58,7 @@ import com.example.data.calc.GunMilanResult
 import com.example.data.calc.JanamKundali
 import com.example.data.calc.KundaliCalculator
 import com.example.data.model.CityLocation
+import com.example.data.model.FamilyProfile
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.CityPickerDialog
 import com.example.ui.components.SectionHeader
@@ -66,7 +68,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-fun KundaliScreen(defaultCity: CityLocation) {
+fun KundaliScreen(
+    defaultCity: CityLocation,
+    familyProfiles: List<FamilyProfile> = emptyList()
+) {
     var mode by remember { mutableIntStateOf(0) } // 0 = Janam Kundali, 1 = Gun Milan
 
     LazyColumn(
@@ -92,7 +97,7 @@ fun KundaliScreen(defaultCity: CityLocation) {
         }
 
         if (mode == 0) {
-            item { KundaliGeneratorSection(defaultCity = defaultCity) }
+            item { KundaliGeneratorSection(defaultCity = defaultCity, familyProfiles = familyProfiles) }
         } else {
             item { GunMilanSection(defaultCity = defaultCity) }
         }
@@ -112,13 +117,17 @@ fun KundaliScreen(defaultCity: CityLocation) {
 }
 
 @Composable
-private fun KundaliGeneratorSection(defaultCity: CityLocation) {
+private fun KundaliGeneratorSection(
+    defaultCity: CityLocation,
+    familyProfiles: List<FamilyProfile>
+) {
     val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.of(1996, 6, 15)) }
     var time by remember { mutableStateOf(LocalTime.of(8, 30)) }
     var city by remember { mutableStateOf(defaultCity) }
     var showCityPicker by remember { mutableStateOf(false) }
+    var southIndianStyle by remember { mutableStateOf(false) }
     var kundali by remember {
         mutableStateOf<JanamKundali?>(
             KundaliCalculator.computeKundali("Sample Chart", date, time, city)
@@ -126,6 +135,23 @@ private fun KundaliGeneratorSection(defaultCity: CityLocation) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (familyProfiles.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(familyProfiles, key = { it.id }) { fp ->
+                    FilterChip(
+                        selected = name == fp.name,
+                        onClick = {
+                            name = fp.name
+                            runCatching { LocalDate.parse(fp.birthDateIso) }.getOrNull()?.let { date = it }
+                            runCatching { LocalTime.parse(fp.birthTimeIso) }.getOrNull()?.let { time = it }
+                            city = CityLocation.findByName(fp.cityName)
+                            kundali = KundaliCalculator.computeKundali(name, date, time, city)
+                        },
+                        label = { Text("${fp.name} (${fp.relation})") }
+                    )
+                }
+            }
+        }
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -195,9 +221,29 @@ private fun KundaliGeneratorSection(defaultCity: CityLocation) {
         kundali?.let { chart ->
             SectionHeader(
                 title = "${chart.name} — Lagna Chart",
-                subtitle = "North Indian diamond style (Houses 1–12)"
+                subtitle = if (southIndianStyle) "South Indian fixed-sign grid" else "North Indian diamond style (Houses 1–12)",
+                trailing = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = !southIndianStyle,
+                            onClick = { southIndianStyle = false },
+                            label = { Text("North") },
+                            modifier = Modifier.testTag("kundali_style_north")
+                        )
+                        FilterChip(
+                            selected = southIndianStyle,
+                            onClick = { southIndianStyle = true },
+                            label = { Text("South") },
+                            modifier = Modifier.testTag("kundali_style_south")
+                        )
+                    }
+                }
             )
-            NorthIndianKundaliChart(housePlanets = chart.housePlanets)
+            if (southIndianStyle) {
+                SouthIndianKundaliChart(signPlanets = chart.signPlanets)
+            } else {
+                NorthIndianKundaliChart(housePlanets = chart.housePlanets)
+            }
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -211,6 +257,37 @@ private fun KundaliGeneratorSection(defaultCity: CityLocation) {
                     SummaryPair("Sun Sign", "${chart.sunRashi.sanskritName} (${chart.sunRashi.englishName})")
                     SummaryPair("Opening Mahadasha", chart.openingMahadasha)
                     SummaryPair("Mangal Dosha", if (chart.mangalDosha) "Present (Consult Jyotishi)" else "Not Present")
+                }
+            }
+
+            if (chart.dashas.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Vimshottari Mahadasha Timeline", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        chart.dashas.forEach { d ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (d.isCurrent) "● ${d.lord} (Current)" else d.lord,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (d.isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (d.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${d.startYear}–${d.endYear} (${d.durationYears}y)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -470,6 +547,110 @@ private fun NorthIndianKundaliChart(housePlanets: Map<Int, List<String>>) {
                                 top = (pos.second * 270).dp.coerceAtLeast(8.dp)
                             )
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SouthIndianKundaliChart(signPlanets: Map<Int, List<String>>) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    val fillColor = MaterialTheme.colorScheme.surface
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val signLabels = mapOf(
+        1 to "Mesha", 2 to "Vrish", 3 to "Mith", 4 to "Kark",
+        5 to "Simha", 6 to "Kanya", 7 to "Tula", 8 to "Vrishc",
+        9 to "Dhanu", 10 to "Makar", 11 to "Kumbh", 12 to "Meena"
+    )
+    // Fixed South Indian 4x4 sign layout (0 = hollow center)
+    val gridRows = listOf(
+        listOf(12, 1, 2, 3),
+        listOf(11, 0, 0, 4),
+        listOf(10, 0, 0, 5),
+        listOf(9, 8, 7, 6)
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = fillColor,
+        border = BorderStroke(1.5.dp, lineColor.copy(alpha = 0.7f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            gridRows.forEachIndexed { rowIdx, row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    row.forEachIndexed { colIdx, signNum ->
+                        val isCenter = signNum == 0
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .background(
+                                    if (isCenter) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                                    else Color.Transparent
+                                )
+                                .let { mod ->
+                                    if (isCenter) mod else mod
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!isCenter) {
+                                // Draw crisp border box for outer sign cells
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawRect(
+                                        color = lineColor.copy(alpha = 0.55f),
+                                        style = Stroke(width = 2.5f)
+                                    )
+                                }
+                                val planets = signPlanets[signNum].orEmpty().joinToString("\n")
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(4.dp)
+                                ) {
+                                    Text(
+                                        text = signLabels[signNum].orEmpty(),
+                                        fontSize = 10.sp,
+                                        color = lineColor.copy(alpha = 0.8f),
+                                        fontWeight = FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1
+                                    )
+                                    if (planets.isNotBlank()) {
+                                        Text(
+                                            text = planets,
+                                            fontSize = 11.sp,
+                                            lineHeight = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            } else if (rowIdx == 1 && colIdx == 1) {
+                                Text(
+                                    text = "Rashi",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = lineColor
+                                )
+                            } else if (rowIdx == 2 && colIdx == 2) {
+                                Text(
+                                    text = "Chakra",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = lineColor
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
