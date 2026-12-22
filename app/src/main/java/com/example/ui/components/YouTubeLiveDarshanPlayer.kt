@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
@@ -43,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 private val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
 private val YOUTUBE_CHANNEL_REGEX = Regex("^UC[A-Za-z0-9_-]{20,26}$")
@@ -124,9 +130,13 @@ private fun buildEmbedHtml(embedUrl: String, title: String): String {
 }
 
 private const val TAG_YT_DESTROYED = "yt_webview_destroyed"
+private val YtMainHandler by lazy { Handler(Looper.getMainLooper()) }
 
 private val SafeTeardownYouTubeClient = object : WebViewClient() {
-    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean = true
+    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+        AdsterraRuntimeState.rendererCrashed = true
+        return true
+    }
 }
 
 private fun destroyPlayerSafely(view: WebView, rendererAlive: Boolean) {
@@ -142,7 +152,11 @@ private fun destroyPlayerSafely(view: WebView, rendererAlive: Boolean) {
         view.webChromeClient = null
         (view.parent as? ViewGroup)?.removeView(view)
         view.removeAllViews()
-        view.destroy()
+    }
+    YtMainHandler.post {
+        runCatching {
+            view.destroy()
+        }
     }
 }
 
@@ -178,6 +192,32 @@ fun YouTubeLiveDarshanPlayer(
 
     var isPlaying by remember(embedUrl, autoStart) { mutableStateOf(autoStart && embedUrl != null) }
     var failed by remember(embedUrl) { mutableStateOf(false) }
+    var playerRef by remember(embedUrl) { mutableStateOf<WebView?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, playerRef) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    if (!AdsterraRuntimeState.rendererCrashed) {
+                        runCatching { playerRef?.onResume() }
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    runCatching { playerRef?.onPause() }
+                }
+                Lifecycle.Event.ON_DESTROY -> {
+                    playerRef?.let {
+                        destroyPlayerSafely(it, rendererAlive = !failed && !AdsterraRuntimeState.rendererCrashed)
+                    }
+                    playerRef = null
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -195,7 +235,7 @@ fun YouTubeLiveDarshanPlayer(
                 contentAlignment = Alignment.Center
             ) {
                 when {
-                    embedUrl != null && isPlaying && !failed -> {
+                    embedUrl != null && isPlaying && !failed && !AdsterraRuntimeState.rendererCrashed -> {
                         AndroidView(
                             factory = { ctx ->
                                 runCatching {
@@ -208,7 +248,7 @@ fun YouTubeLiveDarshanPlayer(
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                             setRendererPriorityPolicy(
                                                 WebView.RENDERER_PRIORITY_IMPORTANT,
-                                                false
+                                                true
                                             )
                                         }
                                         settings.apply {
@@ -260,11 +300,14 @@ fun YouTubeLiveDarshanPlayer(
                                                 view: WebView?,
                                                 detail: RenderProcessGoneDetail?
                                             ): Boolean {
+                                                AdsterraRuntimeState.rendererCrashed = true
+                                                playerRef = null
                                                 view?.let { destroyPlayerSafely(it, rendererAlive = false) }
                                                 failed = true
                                                 return true
                                             }
                                         }
+                                        playerRef = this
                                         loadDataWithBaseURL(
                                             "https://www.youtube-nocookie.com/",
                                             buildEmbedHtml(embedUrl, title),
@@ -280,7 +323,11 @@ fun YouTubeLiveDarshanPlayer(
                             },
                             onRelease = { view ->
                                 if (view is WebView) {
-                                    destroyPlayerSafely(view, rendererAlive = !failed)
+                                    if (playerRef === view) playerRef = null
+                                    destroyPlayerSafely(
+                                        view,
+                                        rendererAlive = !failed && !AdsterraRuntimeState.rendererCrashed
+                                    )
                                 }
                             },
                             modifier = Modifier.fillMaxSize()

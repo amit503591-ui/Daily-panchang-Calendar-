@@ -275,6 +275,12 @@ class PanchangViewModel(
     val consentDecided: StateFlow<Boolean> = localPrefs.consentDecided
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
+    val canShowAds: StateFlow<Boolean> = combine(
+        localPrefs.adsEnabled,
+        localPrefs.consentDecided
+    ) { enabled, decided -> enabled && decided }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
     val birthNakshatraIndex: StateFlow<Int> = localPrefs.birthNakshatraIndex
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
 

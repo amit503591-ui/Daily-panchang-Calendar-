@@ -213,6 +213,7 @@ private fun PanchangShell(
     val selectedMantraId by vm.selectedMantraId.collectAsStateWithLifecycle()
     val adsEnabled by vm.adsEnabled.collectAsStateWithLifecycle()
     val consentDecided by vm.consentDecided.collectAsStateWithLifecycle()
+    val canShowAds by vm.canShowAds.collectAsStateWithLifecycle()
     val birthNakshatraIndex by vm.birthNakshatraIndex.collectAsStateWithLifecycle()
     val jaapTarget by vm.jaapTarget.collectAsStateWithLifecycle()
     val jaapStreakDays by vm.jaapStreakDays.collectAsStateWithLifecycle()
@@ -231,8 +232,8 @@ private fun PanchangShell(
     var showWhatsNewDialog by remember { mutableStateOf(false) }
     var showPrivacyFromConsent by remember { mutableStateOf(false) }
 
-    LaunchedEffect(adsEnabled) {
-        AdsterraRuntimeState.adsEnabled = adsEnabled
+    LaunchedEffect(canShowAds) {
+        AdsterraRuntimeState.adsEnabled = canShowAds
     }
 
     val savedMuhurats = (savedMuhuratsState as? UiState.Success)?.data.orEmpty()

@@ -1,6 +1,6 @@
 {
   "name": "Surya Panchang",
-  "description": "Hindu Panchang calendar with daily tithi, nakshatra, auspicious muhurat timings, daily rashifal, reminders, and cloud-synced preferences.",
+  "description": "Hindu Panchang calendar with daily tithi, nakshatra, auspicious muhurat timings, Rashifal, Kundali, Ramayan & Sunderkand plans, temples, and reminders stored privately on device.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
