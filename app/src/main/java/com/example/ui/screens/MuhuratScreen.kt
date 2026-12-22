@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppLanguage
 import com.example.data.model.ChoghadiyaSlot
 import com.example.data.model.DailyPanchang
 import com.example.data.model.GowriSlot
@@ -52,6 +53,8 @@ import com.example.data.model.SavedMuhurat
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.PanchangTermLocalizer
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -62,6 +65,8 @@ fun MuhuratScreen(
     onSaveMuhurat: (window: MuhuratWindow, note: String) -> Unit,
     onDeleteMuhurat: (muhuratId: String) -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
     var showDayChoghadiya by remember { mutableStateOf(true) }
     var tableMode by remember { mutableStateOf(0) } // 0 = Choghadiya, 1 = Hora (24h), 2 = Gowri
     var bookmarkTarget by remember { mutableStateOf<MuhuratWindow?>(null) }
@@ -82,12 +87,12 @@ fun MuhuratScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Shubh Muhurat & Choghadiya",
+                    text = s.muhuratTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "${panchang.date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))} • ${panchang.city.name} • ${panchang.tithiName}",
+                    text = "${panchang.date.format(DateTimeFormatter.ofPattern("d MMM yyyy", if (isHi) Locale("hi", "IN") else Locale.US))} • ${panchang.city.name} • ${PanchangTermLocalizer.tithi(panchang.tithiName, s.language)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -97,8 +102,8 @@ fun MuhuratScreen(
         // Auspicious Muhurat Section
         item {
             SectionHeader(
-                title = "Auspicious Windows",
-                subtitle = "Tap bookmark to save with a personal ceremony note"
+                title = s.auspiciousWindows,
+                subtitle = if (isHi) "बुकमार्क आइकन टैप कर व्यक्तिगत नोट सहेजें" else "Tap bookmark to save with a personal ceremony note"
             )
         }
         items(panchang.auspiciousMuhurats, key = { it.title }) { window ->
@@ -116,8 +121,8 @@ fun MuhuratScreen(
         // Inauspicious Windows
         item {
             SectionHeader(
-                title = "Caution Windows",
-                subtitle = "Traditionally avoided for new beginnings"
+                title = s.cautionWindows,
+                subtitle = if (isHi) "नए शुभ आरंभ हेतु पारंपरिक रूप से वर्जित" else "Traditionally avoided for new beginnings"
             )
         }
         items(panchang.inauspiciousMuhurats, key = { it.title }) { window ->
@@ -131,15 +136,15 @@ fun MuhuratScreen(
         // Choghadiya, Hora & Gowri Panchangam Selector
         item {
             SectionHeader(
-                title = "Choghadiya, Hora & Gowri",
-                subtitle = "Planetary hours & South Indian auspicious intervals"
+                title = if (isHi) "चौघड़िया, होरा एवं गौरी पंचांग" else "Choghadiya, Hora & Gowri",
+                subtitle = if (isHi) "ग्रह होरा एवं दक्षिण भारतीय शुभ काल" else "Planetary hours & South Indian auspicious intervals"
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChip(
                         selected = tableMode == 0,
                         onClick = { tableMode = 0 },
-                        label = { Text("Choghadiya") },
+                        label = { Text(s.choghadiyaTab) },
                         modifier = Modifier.testTag("table_mode_choghadiya")
                     )
                 }
@@ -147,7 +152,7 @@ fun MuhuratScreen(
                     FilterChip(
                         selected = tableMode == 1,
                         onClick = { tableMode = 1 },
-                        label = { Text("Hora (24 hr)") },
+                        label = { Text(s.horaTab) },
                         modifier = Modifier.testTag("table_mode_hora")
                     )
                 }
@@ -155,7 +160,7 @@ fun MuhuratScreen(
                     FilterChip(
                         selected = tableMode == 2,
                         onClick = { tableMode = 2 },
-                        label = { Text("Gowri") },
+                        label = { Text(s.gowriTab) },
                         modifier = Modifier.testTag("table_mode_gowri")
                     )
                 }
@@ -166,13 +171,13 @@ fun MuhuratScreen(
                     FilterChip(
                         selected = showDayChoghadiya,
                         onClick = { showDayChoghadiya = true },
-                        label = { Text("Day") },
+                        label = { Text(s.dayLabel) },
                         modifier = Modifier.testTag("day_choghadiya_chip")
                     )
                     FilterChip(
                         selected = !showDayChoghadiya,
                         onClick = { showDayChoghadiya = false },
-                        label = { Text("Night") },
+                        label = { Text(s.nightLabel) },
                         modifier = Modifier.testTag("night_choghadiya_chip")
                     )
                 }
@@ -196,8 +201,8 @@ fun MuhuratScreen(
         // Saved Cloud Bookmarks
         item {
             SectionHeader(
-                title = "Saved Muhurats",
-                subtitle = "Synced securely across your devices"
+                title = s.savedBookmarksTitle,
+                subtitle = if (isHi) "आपके डिवाइस में सुरक्षित सहेजे गए मुहूर्त" else "Synced securely across your devices"
             )
         }
         if (savedMuhurats.isEmpty()) {
@@ -209,7 +214,8 @@ fun MuhuratScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "No bookmarks yet. Tap the bookmark icon on any auspicious muhurat or festival to save it.",
+                        text = if (isHi) "अभी कोई बुकमार्क नहीं है। किसी भी शुभ मुहूर्त पर बुकमार्क आइकन टैप करें।"
+                        else "No bookmarks yet. Tap the bookmark icon on any auspicious muhurat or festival to save it.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -286,6 +292,7 @@ private fun MuhuratCard(
     saved: Boolean,
     onBookmark: (() -> Unit)?
 ) {
+    val s = LocalAppStrings.current
     val container = if (window.auspicious) MaterialTheme.colorScheme.surface
     else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
 
@@ -314,7 +321,7 @@ private fun MuhuratCard(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = window.title,
+                    text = PanchangTermLocalizer.muhurat(window.title, s.language),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -359,6 +366,7 @@ private fun MuhuratCard(
 
 @Composable
 private fun ChoghadiyaRow(slot: ChoghadiyaSlot) {
+    val s = LocalAppStrings.current
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -374,7 +382,7 @@ private fun ChoghadiyaRow(slot: ChoghadiyaSlot) {
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = slot.name,
+                    text = PanchangTermLocalizer.choghadiya(slot.name, s.language),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -486,11 +494,18 @@ private fun BookmarkNoteDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
     var note by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Save ${window.title}", style = MaterialTheme.typography.headlineSmall) },
+        title = {
+            Text(
+                "${s.save}: ${PanchangTermLocalizer.muhurat(window.title, s.language)}",
+                style = MaterialTheme.typography.headlineSmall
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -501,17 +516,17 @@ private fun BookmarkNoteDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { if (it.length <= 400) note = it },
-                    label = { Text("Personal note or puja detail (optional)") },
+                    label = { Text(if (isHi) "व्यक्तिगत नोट या पूजा विवरण (वैकल्पिक)" else "Personal note or puja detail (optional)") },
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(note) }) { Text("Save Bookmark") }
+            Button(onClick = { onSave(note) }) { Text(s.save) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(s.cancel) }
         }
     )
 }

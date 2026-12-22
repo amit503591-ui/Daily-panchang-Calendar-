@@ -28,7 +28,9 @@ import com.example.data.repository.UpdateCheckResult
 import com.example.data.repository.UpdateChecker
 import com.example.notifications.CustomReminderReceiver
 import com.example.notifications.NotificationHelper
+import com.example.ui.share.FestivalIcsExporter
 import com.example.ui.share.PanchangShareHelper
+import com.example.widget.CurrentSlotWidgetProvider
 import com.example.widget.PanchangWidgetProvider
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -255,6 +257,7 @@ class PanchangViewModel(
                     minute = prefs.notificationMinute.toInt()
                 )
                 PanchangWidgetProvider.refreshAll(appContext)
+                CurrentSlotWidgetProvider.refreshAll(appContext)
             }
         }
         viewModelScope.launch {
@@ -339,6 +342,27 @@ class PanchangViewModel(
     val selectedMantraId: StateFlow<String> = localPrefs.selectedMantraId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), "om_namah_shivaya")
 
+    val adsEnabled: StateFlow<Boolean> = localPrefs.adsEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
+
+    val consentDecided: StateFlow<Boolean> = localPrefs.consentDecided
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
+
+    val birthNakshatraIndex: StateFlow<Int> = localPrefs.birthNakshatraIndex
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
+
+    val jaapTarget: StateFlow<Int> = localPrefs.jaapTarget
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 108)
+
+    val jaapStreakDays: StateFlow<Int> = localPrefs.jaapStreakDays
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
+
+    private val _releaseHistory = MutableStateFlow<List<com.example.data.repository.ReleaseHistoryItem>>(emptyList())
+    val releaseHistory: StateFlow<List<com.example.data.repository.ReleaseHistoryItem>> = _releaseHistory.asStateFlow()
+
+    private val _releaseHistoryLoading = MutableStateFlow(false)
+    val releaseHistoryLoading: StateFlow<Boolean> = _releaseHistoryLoading.asStateFlow()
+
     fun updateLanguage(language: AppLanguage) {
         viewModelScope.launch {
             localPrefs.setAppLanguage(language)
@@ -421,6 +445,56 @@ class PanchangViewModel(
             updateCity(nearest)
         } else {
             _messages.tryEmit("No recent coarse location found. Pick a city manually.")
+        }
+    }
+
+    fun setAdsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            localPrefs.setAdsEnabled(enabled)
+            _messages.tryEmit(if (enabled) "Sponsored banners enabled" else "Ads disabled — ad-free mode active")
+        }
+    }
+
+    fun setConsentChoice(acceptedAds: Boolean) {
+        viewModelScope.launch {
+            localPrefs.setConsentChoice(acceptedAds)
+        }
+    }
+
+    fun resetConsentPrompt() {
+        viewModelScope.launch {
+            localPrefs.resetConsent()
+        }
+    }
+
+    fun setBirthNakshatraIndex(index: Int) {
+        viewModelScope.launch {
+            localPrefs.setBirthNakshatraIndex(index)
+        }
+    }
+
+    fun setJaapTarget(target: Int) {
+        viewModelScope.launch {
+            localPrefs.setJaapTarget(target)
+        }
+    }
+
+    fun loadWhatsNewReleases() {
+        viewModelScope.launch {
+            _releaseHistoryLoading.value = true
+            val slug = localPrefs.githubRepoSlug.first()
+            _releaseHistory.value = updateChecker.fetchReleaseHistory(overrideRepoSlug = slug)
+            _releaseHistoryLoading.value = false
+        }
+    }
+
+    fun exportYearlyFestivalsIcs(context: Context) {
+        val prefs = activePrefs.value
+        val city = CityLocation.findByName(prefs.selectedCity)
+        val system = CalendarSystem.entries.firstOrNull { it.name == prefs.calendarSystem } ?: CalendarSystem.PURNIMANTA
+        val ok = FestivalIcsExporter.exportAndShare(context, city, system)
+        if (!ok) {
+            _messages.tryEmit("Unable to export festival calendar right now.")
         }
     }
 

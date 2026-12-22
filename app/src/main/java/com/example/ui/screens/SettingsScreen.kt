@@ -30,10 +30,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocationOn
@@ -42,6 +47,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -71,6 +77,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.Brush
@@ -78,6 +85,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.calc.VedicExtrasCalculator
 import com.example.data.location.LocationHelper
 import com.example.data.model.AppLanguage
 import com.example.data.model.CalendarSystem
@@ -86,8 +94,10 @@ import com.example.data.model.UserPreferences
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.CityPickerDialog
-import com.example.ui.components.PrivacyPolicyDialog
+import com.example.ui.components.LegalDocType
+import com.example.ui.components.LegalDocumentDialog
 import com.example.ui.components.SectionHeader
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AppColorTheme
 import com.example.ui.theme.ThemeMode
 
@@ -113,12 +123,20 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
     language: AppLanguage = AppLanguage.ENGLISH,
+    adsEnabled: Boolean = true,
+    birthNakshatraIndex: Int = 0,
+    onToggleAds: (Boolean) -> Unit = {},
+    onManageConsent: () -> Unit = {},
+    onSelectBirthNakshatra: (Int) -> Unit = {},
+    onOpenWhatsNew: () -> Unit = {},
     onSelectLanguage: (AppLanguage) -> Unit = {},
     onGpsDetectCity: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val s = LocalAppStrings.current
+    val isHi = language == AppLanguage.HINDI || language == AppLanguage.SANSKRIT || language == AppLanguage.MARATHI
     var showCityPicker by remember { mutableStateOf(false) }
-    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var activeLegalDoc by remember { mutableStateOf<LegalDocType?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var isSigningIn by remember { mutableStateOf(false) }
     var signInError by remember { mutableStateOf<String?>(null) }
@@ -339,8 +357,8 @@ fun SettingsScreen(
         // Appearance & Multi-Color Themes (Light mode default!)
         item {
             SectionHeader(
-                title = "Appearance & Color Themes",
-                subtitle = "Light mode default with 6 sacred palettes"
+                title = s.appearanceSectionTitle,
+                subtitle = if (isHi) "लाइट मोड डिफ़ॉल्ट • 6 पावन थीम पैलेट" else "Light mode default with 6 sacred palettes"
             )
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -451,7 +469,7 @@ fun SettingsScreen(
 
         // Panchang Preferences
         item {
-            SectionHeader(title = "Panchang Preferences")
+            SectionHeader(title = s.locationSectionTitle)
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -475,7 +493,7 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Panchang City", style = MaterialTheme.typography.titleSmall)
+                            Text(if (isHi) "पंचांग शहर" else "Panchang City", style = MaterialTheme.typography.titleSmall)
                             Text(
                                 text = "${currentCity.name}, ${currentCity.region}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -499,7 +517,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Auto-Detect Nearest City (Coarse Location)")
+                        Text(if (isHi) "निकटतम शहर स्वतः खोजें (${s.gpsDetect})" else "Auto-Detect Nearest City (Coarse Location)")
                     }
 
                     Row(
@@ -512,7 +530,7 @@ fun SettingsScreen(
                             tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(20.dp)
                         )
-                        Text("Language & Sanskrit Mode", style = MaterialTheme.typography.titleSmall)
+                        Text(s.languageSectionTitle, style = MaterialTheme.typography.titleSmall)
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(AppLanguage.entries, key = { it.code }) { lang ->
@@ -530,12 +548,39 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isHi) "जन्म नक्षत्र (ताराबल हेतु)" else "Birth Nakshatra (for Tarabala)",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    val nakList = if (isHi) VedicExtrasCalculator.NAKSHATRA_NAMES_HI else VedicExtrasCalculator.NAKSHATRA_NAMES
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(nakList) { idx, nakName ->
+                            FilterChip(
+                                selected = idx == birthNakshatraIndex,
+                                onClick = { onSelectBirthNakshatra(idx) },
+                                label = { Text(nakName) },
+                                modifier = Modifier.testTag("birth_nak_$idx")
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
                             imageVector = Icons.Rounded.CalendarMonth,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(20.dp)
                         )
-                        Text("Lunar Month System", style = MaterialTheme.typography.titleSmall)
+                        Text(if (isHi) "चंद्र मास पद्धति" else "Lunar Month System", style = MaterialTheme.typography.titleSmall)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CalendarSystem.entries.forEach { system ->
@@ -558,7 +603,7 @@ fun SettingsScreen(
 
         // Daily Push Notifications
         item {
-            SectionHeader(title = "Daily Rashifal Alerts")
+            SectionHeader(title = s.notificationsSectionTitle)
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -663,14 +708,67 @@ fun SettingsScreen(
             }
         }
 
-        // Adsterra Banner inside Settings
+        // Ads & GDPR / Cookie Consent Toggle
+        item {
+            SectionHeader(title = s.adsSectionTitle)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Block,
+                            contentDescription = null,
+                            tint = if (adsEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(s.showAdsLabel, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = s.showAdsSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = adsEnabled,
+                            onCheckedChange = onToggleAds,
+                            modifier = Modifier.testTag("settings_ads_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onManageConsent)
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 8.dp)
+                            .testTag("settings_manage_consent_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Cookie, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(s.manageConsentLabel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                    }
+                }
+            }
+        }
+
+        // Adsterra Banner inside Settings (auto-hidden when user turns off ads!)
         item { AdsterraBanner(placementTag = "settings_mid") }
 
         // App Updates (Google Play compliant GitHub Releases Check & Browser Download)
         item {
             SectionHeader(
-                title = "GitHub Release Updates",
-                subtitle = "Checks GitHub Releases over HTTPS & opens downloads in your browser"
+                title = s.updatesSectionTitle,
+                subtitle = if (isHi) "HTTPS द्वारा GitHub Releases जांच व ब्राउज़र डाउनलोड" else "Checks GitHub Releases over HTTPS & opens downloads in your browser"
             )
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -747,7 +845,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Check for Updates")
+                        Text(s.checkUpdates)
                     }
 
                     OutlinedButton(
@@ -763,7 +861,18 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Download Latest Release (GitHub)")
+                        Text(s.downloadLatestRelease)
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenWhatsNew,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_whats_new_button")
+                    ) {
+                        Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.whatsNew)
                     }
                 }
             }
@@ -792,29 +901,77 @@ fun SettingsScreen(
             }
         }
 
-        // Privacy, Sign Out & Play-required Data Deletion
+        // Legal, Privacy, Terms, Open Source & Data Deletion
         item {
-            SectionHeader(title = "Privacy & Account")
+            SectionHeader(title = s.legalSectionTitle)
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { showPrivacyDialog = true }
+                            .clickable { activeLegalDoc = LegalDocType.PRIVACY_POLICY }
                             .heightIn(min = 48.dp)
-                            .padding(vertical = 10.dp)
+                            .padding(vertical = 8.dp)
                             .testTag("settings_privacy_row"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                         Spacer(Modifier.width(12.dp))
-                        Text("Privacy & Data Safety", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text(s.privacyPolicyLabel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { activeLegalDoc = LegalDocType.TERMS_OF_SERVICE }
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 8.dp)
+                            .testTag("settings_terms_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Gavel, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(s.termsOfServiceLabel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { activeLegalDoc = LegalDocType.OPEN_SOURCE_TERMS }
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 8.dp)
+                            .testTag("settings_oss_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Description, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(s.openSourceTermsLabel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onManageConsent)
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 8.dp)
+                            .testTag("settings_cookie_consent_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Cookie, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(s.cookieConsentLabel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                     }
 
@@ -827,7 +984,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Sign Out")
+                            Text(s.signOutLabel)
                         }
 
                         TextButton(
@@ -839,13 +996,15 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Delete Account & Synced Data")
+                            Text(s.deleteAccountLabel)
                         }
                     } else {
                         Text(
-                            text = "No sign-in required. Preferences, saved muhurats, and vrat notes stay private on your device until you choose to sign in with Google above.",
+                            text = if (isHi) "साइन-इन अनिवार्य नहीं है। आपकी सभी पसंद व डेटा आपके डिवाइस पर सुरक्षित रहते हैं।"
+                            else "No sign-in required. Preferences, saved muhurats, and vrat notes stay private on your device until you choose to sign in with Google above.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                 }
@@ -863,8 +1022,8 @@ fun SettingsScreen(
         )
     }
 
-    if (showPrivacyDialog) {
-        PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
+    activeLegalDoc?.let { doc ->
+        LegalDocumentDialog(docType = doc, onDismiss = { activeLegalDoc = null })
     }
 
     if (showDeleteConfirm) {

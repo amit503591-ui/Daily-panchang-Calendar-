@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,19 +72,29 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import com.example.R
+import com.example.data.calc.VedicExtrasCalculator
 import com.example.data.location.LocationHelper
 import com.example.data.model.AppLanguage
 import com.example.data.model.CityLocation
 import com.example.data.model.DailyPanchang
+import com.example.data.model.Rashi
 import com.example.data.model.SacredTemple
 import com.example.data.model.TempleCatalog
 import com.example.data.model.VratEntry
 import com.example.data.model.copy
+import com.example.ui.audio.DevotionalAudioHelper
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.CityPickerDialog
+import com.example.ui.components.DailySubhashitamCard
 import com.example.ui.components.DaylightArcCanvas
+import com.example.ui.components.DishaShoolCard
+import com.example.ui.components.LiveSlotCountdownCard
+import com.example.ui.components.PersonalBalaCard
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SpecialYogaAlertsCard
 import com.example.ui.components.StatusPill
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.PanchangTermLocalizer
 import com.example.ui.theme.CelestialIndigo
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.SacredSaffron
@@ -93,6 +104,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val FULL_DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.US)
+private val FULL_DATE_FMT_HI = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale("hi", "IN"))
 
 @Composable
 fun TodayPanchangScreen(
@@ -110,13 +122,23 @@ fun TodayPanchangScreen(
     onOpenCalendar: () -> Unit,
     onOpenTemple: (SacredTemple) -> Unit,
     language: AppLanguage = AppLanguage.ENGLISH,
+    birthRashi: Rashi = Rashi.MESHA,
+    birthNakshatraIndex: Int = 0,
+    onScheduleSlotAlert: (title: String, window: String) -> Unit = { _, _ -> },
     onGpsDetect: () -> Unit = {},
     onShareCard: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val s = LocalAppStrings.current
+    val isHi = language == AppLanguage.HINDI || language == AppLanguage.SANSKRIT || language == AppLanguage.MARATHI
     val l10n = remember(language) { language.copy() }
     var showCityPicker by remember { mutableStateOf(false) }
     var showAddVratDialog by remember { mutableStateOf(false) }
+
+    val speaker = remember(context) { DevotionalAudioHelper.ChantingSpeaker(context) }
+    DisposableEffect(speaker) {
+        onDispose { speaker.release() }
+    }
 
     val locationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -130,6 +152,37 @@ fun TodayPanchangScreen(
         val iso = panchang.date.toString()
         vratEntries.filter { it.dateIso == iso }
     }
+    val choghadiyaStatus = remember(panchang, isToday) {
+        if (isToday) {
+            VedicExtrasCalculator.findActiveChoghadiya(panchang.dayChoghadiya + panchang.nightChoghadiya)
+        } else null
+    }
+    val horaStatus = remember(panchang, isToday) {
+        if (isToday) VedicExtrasCalculator.findActiveHora(panchang.horaSlots) else null
+    }
+    val dishaShool = remember(panchang.date) {
+        VedicExtrasCalculator.dishaShoolFor(panchang.date.dayOfWeek)
+    }
+    val specialAlerts = remember(panchang) {
+        VedicExtrasCalculator.detectSpecialYogas(panchang)
+    }
+    val personalBala = remember(birthRashi, birthNakshatraIndex, panchang) {
+        VedicExtrasCalculator.calculatePersonalBala(birthRashi, birthNakshatraIndex, panchang)
+    }
+    val subhashitam = remember(panchang.date) {
+        VedicExtrasCalculator.subhashitamFor(panchang.date)
+    }
+    val locTithi = PanchangTermLocalizer.tithi(panchang.tithiName, language)
+    val locNakshatra = PanchangTermLocalizer.nakshatra(panchang.nakshatraName, language)
+    val locPaksha = PanchangTermLocalizer.paksha(panchang.paksha, language)
+    val locMonth = PanchangTermLocalizer.month(panchang.lunarMonthName, language)
+    val locYoga = PanchangTermLocalizer.yoga(panchang.yogaName, language)
+    val locKarana = PanchangTermLocalizer.karana(panchang.karanaName, language)
+    val locVara = PanchangTermLocalizer.vara(panchang.varaSanskrit, language)
+    val locRitu = PanchangTermLocalizer.ritu(panchang.rituName, language)
+    val locAyana = PanchangTermLocalizer.ayana(panchang.ayana, language)
+    val locMoonSign = PanchangTermLocalizer.rashi(panchang.moonSign.sanskritName, language)
+    val locSunSign = PanchangTermLocalizer.rashi(panchang.sunSign.sanskritName, language)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -235,7 +288,7 @@ fun TodayPanchangScreen(
                                 }
                             }
                             StatusPill(
-                                text = "Samvat ${panchang.vikramSamvat}",
+                                text = if (isHi) "संवत् ${panchang.vikramSamvat}" else "Samvat ${panchang.vikramSamvat}",
                                 containerColor = SacredSaffron.copy(alpha = 0.9f),
                                 contentColor = Color.White
                             )
@@ -243,17 +296,18 @@ fun TodayPanchangScreen(
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "${panchang.lunarMonthName} • ${panchang.paksha}",
+                                text = "$locMonth • $locPaksha",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = GoldLight
                             )
                             Text(
-                                text = panchang.tithiName,
+                                text = locTithi,
                                 style = MaterialTheme.typography.displayLarge,
                                 color = Color(0xFFFFFBF5)
                             )
                             Text(
-                                text = "${panchang.nakshatraName} (Pada ${panchang.nakshatraPada})  •  Ends ${panchang.tithiEndTime}",
+                                text = if (isHi) "$locNakshatra (पाद ${panchang.nakshatraPada})  •  ${panchang.tithiEndTime} तक"
+                                else "$locNakshatra (Pada ${panchang.nakshatraPada})  •  Ends ${panchang.tithiEndTime}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFF3E4CE)
                             )
@@ -296,13 +350,14 @@ fun TodayPanchangScreen(
                             .padding(vertical = 4.dp)
                     ) {
                         Text(
-                            text = panchang.date.format(FULL_DATE_FMT),
+                            text = panchang.date.format(if (isHi) FULL_DATE_FMT_HI else FULL_DATE_FMT),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (isToday) "${panchang.varaSanskrit} • Today"
-                            else "${panchang.varaSanskrit} • Tap for Today",
+                            text = if (isToday) "$locVara • ${s.todayJump}"
+                            else if (isHi) "$locVara • आज के लिए टैप करें"
+                            else "$locVara • Tap for Today",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -356,19 +411,19 @@ fun TodayPanchangScreen(
                     ) {
                         CelestialTimeColumn(
                             icon = Icons.Rounded.WbSunny,
-                            label = l10n.sunriseLabel,
+                            label = s.sunriseLabel,
                             value = panchang.sunriseTime,
                             tint = SacredSaffron
                         )
                         CelestialTimeColumn(
                             icon = Icons.Rounded.NightsStay,
-                            label = "Moonrise",
+                            label = s.moonriseLabel,
                             value = panchang.moonriseTime,
                             tint = MaterialTheme.colorScheme.primary
                         )
                         CelestialTimeColumn(
                             icon = Icons.Outlined.WbTwilight,
-                            label = l10n.sunsetLabel,
+                            label = s.sunsetLabel,
                             value = panchang.sunsetTime,
                             tint = MaterialTheme.colorScheme.secondary
                         )
@@ -377,14 +432,30 @@ fun TodayPanchangScreen(
             }
         }
 
+        // Live Choghadiya & Hora Countdown
+        if (choghadiyaStatus != null || horaStatus != null) {
+            item {
+                LiveSlotCountdownCard(
+                    choghadiyaStatus = choghadiyaStatus,
+                    horaStatus = horaStatus,
+                    onScheduleAlert = onScheduleSlotAlert
+                )
+            }
+        }
+
         // Adsterra Banner #1 between Sun/Moon and Panchang 5 Angas
         item { AdsterraBanner(placementTag = "today_top") }
+
+        // Special Vedic Alerts (Panchak, Bhadra, Gand Mool, Siddha Yoga)
+        if (specialAlerts.isNotEmpty()) {
+            item { SpecialYogaAlertsCard(alerts = specialAlerts) }
+        }
 
         // Five Angas of Panchang
         item {
             SectionHeader(
-                title = "Panchang Elements",
-                subtitle = "${panchang.calendarSystem.label} • ${panchang.rituName}"
+                title = s.panchangElements,
+                subtitle = "${panchang.calendarSystem.label} • $locRitu"
             )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -392,32 +463,15 @@ fun TodayPanchangScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     AngaCard(
-                        title = l10n.tithiLabel,
-                        value = panchang.tithiName,
-                        meta = "${panchang.paksha} • Till ${panchang.tithiEndTime}",
+                        title = s.tithiLabel,
+                        value = locTithi,
+                        meta = if (isHi) "$locPaksha • ${panchang.tithiEndTime} तक" else "$locPaksha • Till ${panchang.tithiEndTime}",
                         modifier = Modifier.weight(1f)
                     )
                     AngaCard(
-                        title = l10n.nakshatraLabel,
-                        value = panchang.nakshatraName,
-                        meta = "Pada ${panchang.nakshatraPada} • Till ${panchang.nakshatraEndTime}",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AngaCard(
-                        title = l10n.yogaLabel,
-                        value = panchang.yogaName,
-                        meta = panchang.ayana,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AngaCard(
-                        title = l10n.karanaLabel,
-                        value = panchang.karanaName,
-                        meta = "Shaka ${panchang.shakaSamvat}",
+                        title = s.nakshatraLabel,
+                        value = locNakshatra,
+                        meta = if (isHi) "पाद ${panchang.nakshatraPada} • ${panchang.nakshatraEndTime} तक" else "Pada ${panchang.nakshatraPada} • Till ${panchang.nakshatraEndTime}",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -426,32 +480,53 @@ fun TodayPanchangScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     AngaCard(
-                        title = "Moon Sign",
-                        value = "${panchang.moonSign.symbol} ${panchang.moonSign.sanskritName}",
+                        title = s.yogaLabel,
+                        value = locYoga,
+                        meta = locAyana,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AngaCard(
+                        title = s.karanaLabel,
+                        value = locKarana,
+                        meta = if (isHi) "शक संवत् ${panchang.shakaSamvat}" else "Shaka ${panchang.shakaSamvat}",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AngaCard(
+                        title = if (isHi) "चंद्र राशि" else "Moon Sign",
+                        value = "${panchang.moonSign.symbol} $locMoonSign",
                         meta = panchang.moonSign.englishName,
                         modifier = Modifier.weight(1f)
                     )
                     AngaCard(
-                        title = "Sun Sign",
-                        value = "${panchang.sunSign.symbol} ${panchang.sunSign.sanskritName}",
-                        meta = "Disha Shool: ${panchang.dishaShool}",
+                        title = if (isHi) "सूर्य राशि" else "Sun Sign",
+                        value = "${panchang.sunSign.symbol} $locSunSign",
+                        meta = if (isHi) "दिशा शूल: ${dishaShool.directionHi}" else "Disha Shool: ${dishaShool.direction}",
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
+        // Personalized Tarabala & Chandrabala + Disha Shool
+        item { PersonalBalaCard(bala = personalBala) }
+        item { DishaShoolCard(info = dishaShool) }
+
         // Auspicious & Rahu Kaal Highlights
         item {
             SectionHeader(
-                title = "Key Muhurat Windows",
-                subtitle = "Plan important beginnings mindfully",
+                title = if (isHi) "प्रमुख मुहूर्त समय" else "Key Muhurat Windows",
+                subtitle = if (isHi) "शुभ कार्यों की योजना ध्यानपूर्वक बनाएं" else "Plan important beginnings mindfully",
                 trailing = {
                     TextButton(
                         onClick = onOpenMuhuratTab,
                         modifier = Modifier.testTag("see_all_muhurats_button")
                     ) {
-                        Text("All Timings")
+                        Text(if (isHi) "सभी समय" else "All Timings")
                     }
                 }
             )
@@ -481,7 +556,7 @@ fun TodayPanchangScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = l10n.abhijitLabel,
+                                text = s.abhijitLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
@@ -493,7 +568,7 @@ fun TodayPanchangScreen(
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                         Text(
-                            text = "Most auspicious",
+                            text = if (isHi) "अत्यंत शुभ" else "Most auspicious",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
                         )
@@ -522,7 +597,7 @@ fun TodayPanchangScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = l10n.rahuKaalLabel,
+                                text = s.rahuKaalLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -534,13 +609,21 @@ fun TodayPanchangScreen(
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
                         Text(
-                            text = "Pause new starts",
+                            text = if (isHi) "नया आरंभ टालें" else "Pause new starts",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
                         )
                     }
                 }
             }
+        }
+
+        // Daily Gita / Subhashitam Card
+        item {
+            DailySubhashitamCard(
+                quote = subhashitam,
+                onSpeak = { text -> speaker.speak(text, hindiPreferred = isHi) }
+            )
         }
 
         // Festivals on this date
@@ -557,7 +640,7 @@ fun TodayPanchangScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Today's Observances",
+                            text = s.todaysVratTitle,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -603,19 +686,20 @@ fun TodayPanchangScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Daily Rashifal Updated",
+                            text = if (isHi) "दैनिक राशिफल देखें" else "Daily Rashifal Updated",
                             style = MaterialTheme.typography.titleMedium,
                             color = Color(0xFFFFF8EC)
                         )
                         Text(
-                            text = "Moon transiting ${panchang.moonSign.sanskritName} (${panchang.moonSign.englishName})",
+                            text = if (isHi) "चंद्रमा का गोचर: $locMoonSign (${panchang.moonSign.englishName})"
+                            else "Moon transiting ${panchang.moonSign.sanskritName} (${panchang.moonSign.englishName})",
                             style = MaterialTheme.typography.bodySmall,
                             color = GoldLight.copy(alpha = 0.85f)
                         )
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Open Rashifal",
+                        contentDescription = s.exploreRashifalTitle,
                         tint = GoldLight
                     )
                 }
@@ -625,8 +709,8 @@ fun TodayPanchangScreen(
         // Featured Sacred Temples Strip
         item {
             SectionHeader(
-                title = "Sacred Temples",
-                subtitle = "Famous shrines, history & darshan timings"
+                title = s.sacredTemplesTitle,
+                subtitle = if (isHi) "प्रसिद्ध धाम, इतिहास एवं दर्शन समय" else "Famous shrines, history & darshan timings"
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(TempleCatalog.ALL.take(5), key = { it.id }) { temple ->
@@ -687,8 +771,8 @@ fun TodayPanchangScreen(
         // Personal Vrat & Sankalpa Tracker
         item {
             SectionHeader(
-                title = "Vrat & Sankalpa Log",
-                subtitle = "Cloud-synced personal fasting & daily intentions",
+                title = s.vratTrackerTitle,
+                subtitle = if (isHi) "आपका व्यक्तिगत उपवास और दैनिक संकल्प लॉग" else "Cloud-synced personal fasting & daily intentions",
                 trailing = {
                     TextButton(
                         onClick = { showAddVratDialog = true },
@@ -696,7 +780,7 @@ fun TodayPanchangScreen(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Add")
+                        Text(s.add)
                     }
                 }
             )
@@ -721,7 +805,7 @@ fun TodayPanchangScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Set a gentle morning Sankalpa or track today's vrat & prayer routine.",
+                            text = if (isHi) "आज का शांत संकल्प या व्रत नोट यहाँ जोड़ें।" else "Set a gentle morning Sankalpa or track today's vrat & prayer routine.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -883,23 +967,25 @@ private fun AddVratDialog(
     onSave: (title: String, sankalpa: String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
     var title by remember { mutableStateOf("") }
     var sankalpa by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New Vrat / Sankalpa", style = MaterialTheme.typography.headlineSmall) },
+        title = { Text(s.addSankalpa, style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "For $defaultDateIso",
+                    text = if (isHi) "तिथि: $defaultDateIso" else "For $defaultDateIso",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.secondary
                 )
                 OutlinedTextField(
                     value = title,
                     onValueChange = { if (it.length <= 100) title = it },
-                    label = { Text("Title (e.g., Ekadashi Fast)") },
+                    label = { Text(if (isHi) "शीर्षक (जैसे: एकादशी व्रत)" else "Title (e.g., Ekadashi Fast)") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -908,7 +994,7 @@ private fun AddVratDialog(
                 OutlinedTextField(
                     value = sankalpa,
                     onValueChange = { if (it.length <= 500) sankalpa = it },
-                    label = { Text("Sankalpa / Reflection (Optional)") },
+                    label = { Text(if (isHi) "संकल्प / टिप्पणी (वैकल्पिक)" else "Sankalpa / Reflection (Optional)") },
                     maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -922,11 +1008,11 @@ private fun AddVratDialog(
                 enabled = title.isNotBlank(),
                 modifier = Modifier.testTag("save_vrat_button")
             ) {
-                Text("Save")
+                Text(s.save)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(s.cancel) }
         }
     )
 }

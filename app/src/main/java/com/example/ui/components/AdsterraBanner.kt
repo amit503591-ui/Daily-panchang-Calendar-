@@ -55,13 +55,15 @@ private const val TAG_WEBVIEW_DESTROYED = "ad_webview_destroyed"
  * Chromium renderer OOM/LMKD kills when scrolling lists or opening dialogs), and trips an
  * observable circuit breaker across all mounted slots if the renderer process ever dies.
  */
-private object AdsterraRuntimeState {
+object AdsterraRuntimeState {
     var rendererCrashed by mutableStateOf(false)
     var activeSlotId by mutableStateOf<String?>(null)
+    var adsEnabled by mutableStateOf(true)
+    var focusModeHidden by mutableStateOf(false)
     private val mountedSlots = mutableListOf<String>()
 
     fun claimSlot(slotId: String, priority: Boolean) {
-        if (rendererCrashed) return
+        if (rendererCrashed || !adsEnabled || focusModeHidden) return
         mountedSlots.remove(slotId)
         if (priority) {
             mountedSlots.add(0, slotId)
@@ -165,6 +167,8 @@ fun AdsterraBanner(
     placementTag: String,
     modifier: Modifier = Modifier
 ) {
+    if (!AdsterraRuntimeState.adsEnabled || AdsterraRuntimeState.focusModeHidden) return
+
     val context = LocalContext.current
     val isPrioritySlot = remember(placementTag) {
         placementTag.contains("download", ignoreCase = true)

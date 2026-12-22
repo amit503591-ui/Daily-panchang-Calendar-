@@ -66,7 +66,15 @@ import com.example.data.repository.LocalPrefsStore
 import com.example.data.repository.PanchangFirestoreRepository
 import com.example.data.repository.UpdateChecker
 import com.example.notifications.NotificationHelper
+import com.example.ui.components.AdsterraRuntimeState
+import com.example.ui.components.GdprConsentDialog
+import com.example.ui.components.LegalDocType
+import com.example.ui.components.LegalDocumentDialog
 import com.example.ui.components.UpdateResultDialog
+import com.example.ui.components.WhatsNewChangelogDialog
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.stringsFor
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.DevotionalScreen
 import com.example.ui.screens.EventMuhuratFinderScreen
@@ -243,10 +251,24 @@ private fun PanchangShell(
     val jaapTotalCount by vm.jaapTotalCount.collectAsStateWithLifecycle()
     val jaapCompletedMalas by vm.jaapCompletedMalas.collectAsStateWithLifecycle()
     val selectedMantraId by vm.selectedMantraId.collectAsStateWithLifecycle()
+    val adsEnabled by vm.adsEnabled.collectAsStateWithLifecycle()
+    val consentDecided by vm.consentDecided.collectAsStateWithLifecycle()
+    val birthNakshatraIndex by vm.birthNakshatraIndex.collectAsStateWithLifecycle()
+    val jaapTarget by vm.jaapTarget.collectAsStateWithLifecycle()
+    val jaapStreakDays by vm.jaapStreakDays.collectAsStateWithLifecycle()
+    val releaseHistory by vm.releaseHistory.collectAsStateWithLifecycle()
+    val releaseHistoryLoading by vm.releaseHistoryLoading.collectAsStateWithLifecycle()
+
+    var showWhatsNewDialog by remember { mutableStateOf(false) }
+    var showPrivacyFromConsent by remember { mutableStateOf(false) }
+
+    LaunchedEffect(adsEnabled) {
+        AdsterraRuntimeState.adsEnabled = adsEnabled
+    }
 
     val savedMuhurats = (savedMuhuratsState as? UiState.Success)?.data.orEmpty()
     val vratEntries = (vratEntriesState as? UiState.Success)?.data.orEmpty()
-    val l10n = remember(appLanguage) { appLanguage.copy() }
+    val appStrings = remember(appLanguage) { stringsFor(appLanguage) }
 
     BackHandler(enabled = activeExploreDest != null || selectedTemple != null || currentTab != AppTab.TODAY) {
         when {
@@ -262,6 +284,7 @@ private fun PanchangShell(
         }
     }
 
+    CompositionLocalProvider(LocalAppStrings provides appStrings) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -269,11 +292,11 @@ private fun PanchangShell(
             NavigationBar {
                 AppTab.entries.forEach { tab ->
                     val label = when (tab) {
-                        AppTab.TODAY -> l10n.tabToday
-                        AppTab.TEMPLES -> l10n.tabTemples
-                        AppTab.MUHURAT -> l10n.tabMuhurat
-                        AppTab.EXPLORE -> l10n.tabTools
-                        AppTab.SETTINGS -> l10n.tabSettings
+                        AppTab.TODAY -> appStrings.tabToday
+                        AppTab.TEMPLES -> appStrings.tabTemples
+                        AppTab.MUHURAT -> appStrings.tabMuhurat
+                        AppTab.EXPLORE -> appStrings.tabExplore
+                        AppTab.SETTINGS -> appStrings.tabSettings
                     }
                     val selected = tab == currentTab && activeExploreDest == null
                     NavigationBarItem(
@@ -304,13 +327,13 @@ private fun PanchangShell(
         ) {
             if (activeExploreDest != null) {
                 val subTitle = when (activeExploreDest) {
-                    ExploreDestination.LIVE_DARSHAN -> "Live Temple Darshan"
-                    ExploreDestination.RASHIFAL -> "Daily Rashifal"
-                    ExploreDestination.KUNDALI -> "Kundali & Gun Milan"
-                    ExploreDestination.DEVOTIONAL -> "Devotional & Jaap Mala"
-                    ExploreDestination.MUHURAT_FINDER -> "Shubh Muhurat Finder"
-                    ExploreDestination.REMINDERS -> "Festival & Puja Reminders"
-                    ExploreDestination.CALENDAR -> "Hindu Calendar"
+                    ExploreDestination.LIVE_DARSHAN -> appStrings.exploreLiveDarshanTitle
+                    ExploreDestination.RASHIFAL -> appStrings.exploreRashifalTitle
+                    ExploreDestination.KUNDALI -> appStrings.exploreKundaliTitle
+                    ExploreDestination.DEVOTIONAL -> appStrings.exploreDevotionalTitle
+                    ExploreDestination.MUHURAT_FINDER -> appStrings.exploreMuhuratFinderTitle
+                    ExploreDestination.REMINDERS -> appStrings.exploreRemindersTitle
+                    ExploreDestination.CALENDAR -> appStrings.calendarTitle
                 }
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -356,10 +379,13 @@ private fun PanchangShell(
                             ExploreDestination.DEVOTIONAL -> DevotionalScreen(
                                 jaapTotalCount = jaapTotalCount,
                                 jaapCompletedMalas = jaapCompletedMalas,
+                                jaapTarget = jaapTarget,
+                                jaapStreakDays = jaapStreakDays,
                                 selectedMantraId = selectedMantraId,
                                 onSelectMantra = vm::selectMantra,
                                 onTapBead = vm::incrementJaap,
-                                onResetJaap = vm::resetJaapCurrent
+                                onResetJaap = vm::resetJaapCurrent,
+                                onSetJaapTarget = vm::setJaapTarget
                             )
 
                             ExploreDestination.MUHURAT_FINDER -> EventMuhuratFinderScreen(
@@ -407,7 +433,8 @@ private fun PanchangShell(
                                         note = fest.subtitle,
                                         reminderEnabled = true
                                     )
-                                }
+                                },
+                                onExportCalendarIcs = { vm.exportYearlyFestivalsIcs(context) }
                             )
                         }
                     }
@@ -418,6 +445,8 @@ private fun PanchangShell(
                         panchang = panchang,
                         vratEntries = vratEntries,
                         language = appLanguage,
+                        birthRashi = Rashi.fromCode(prefs.selectedRashi),
+                        birthNakshatraIndex = birthNakshatraIndex,
                         onPrevDay = { vm.shiftDate(-1) },
                         onNextDay = { vm.shiftDate(1) },
                         onJumpToday = { vm.selectDate(LocalDate.now()) },
@@ -427,6 +456,9 @@ private fun PanchangShell(
                         onAddVrat = vm::addVratEntry,
                         onToggleVrat = vm::toggleVratEntry,
                         onDeleteVrat = vm::deleteVratEntry,
+                        onScheduleSlotAlert = { title, win ->
+                            vm.addCustomReminder(title, panchang.date.toString(), "Auspicious window: $win", "Muhurat")
+                        },
                         onOpenMuhuratTab = { onChangeTab(AppTab.MUHURAT) },
                         onOpenRashifalTab = { onSetExploreDest(ExploreDestination.RASHIFAL) },
                         onOpenCalendar = { onSetExploreDest(ExploreDestination.CALENDAR) },
@@ -439,11 +471,15 @@ private fun PanchangShell(
                     AppTab.TEMPLES -> TemplesScreen(
                         selectedTemple = selectedTemple,
                         onSelectTemple = onSelectTemple,
+                        userCity = CityLocation.findByName(prefs.selectedCity),
                         favoriteIds = favoriteTempleIds,
                         checklists = templeChecklists,
                         onToggleFavorite = vm::toggleFavoriteTemple,
                         onToggleChecklist = vm::toggleChecklistItem,
                         onAddChecklistItem = vm::addChecklistItem,
+                        onSetAartiReminder = { title, note ->
+                            vm.addCustomReminder(title, LocalDate.now().toString(), note, "Aarti")
+                        },
                         onOpenLiveDarshan = { onSetExploreDest(ExploreDestination.LIVE_DARSHAN) }
                     )
 
@@ -467,7 +503,8 @@ private fun PanchangShell(
 
                     AppTab.EXPLORE -> ExploreHubScreen(
                         onNavigate = { dest -> onSetExploreDest(dest) },
-                        onShareDailyCard = { vm.shareDailyCard(context) }
+                        onShareDailyCard = { vm.shareDailyCard(context) },
+                        onExportCalendarIcs = { vm.exportYearlyFestivalsIcs(context) }
                     )
 
                     AppTab.SETTINGS -> SettingsScreen(
@@ -478,6 +515,15 @@ private fun PanchangShell(
                         colorTheme = colorTheme,
                         githubRepoSlug = githubRepoSlug,
                         language = appLanguage,
+                        adsEnabled = adsEnabled,
+                        birthNakshatraIndex = birthNakshatraIndex,
+                        onToggleAds = vm::setAdsEnabled,
+                        onManageConsent = vm::resetConsentPrompt,
+                        onSelectBirthNakshatra = vm::setBirthNakshatraIndex,
+                        onOpenWhatsNew = {
+                            showWhatsNewDialog = true
+                            vm.loadWhatsNewReleases()
+                        },
                         onSelectLanguage = vm::updateLanguage,
                         onGpsDetectCity = { vm.detectCityViaGps(context) },
                         onSelectThemeMode = onSelectThemeMode,
@@ -544,4 +590,29 @@ private fun PanchangShell(
         onOpenRelease = { url -> vm.openReleaseUrl(context, url) },
         onDismiss = vm::dismissUpdateDialog
     )
+
+    if (showWhatsNewDialog) {
+        WhatsNewChangelogDialog(
+            releases = releaseHistory,
+            loading = releaseHistoryLoading,
+            onOpenUrl = { url -> vm.openReleaseUrl(context, url) },
+            onDismiss = { showWhatsNewDialog = false }
+        )
+    }
+
+    if (!consentDecided) {
+        GdprConsentDialog(
+            onAcceptAll = { vm.setConsentChoice(acceptedAds = true) },
+            onEssentialOnly = { vm.setConsentChoice(acceptedAds = false) },
+            onOpenPrivacyPolicy = { showPrivacyFromConsent = true }
+        )
+    }
+
+    if (showPrivacyFromConsent) {
+        LegalDocumentDialog(
+            docType = LegalDocType.PRIVACY_POLICY,
+            onDismiss = { showPrivacyFromConsent = false }
+        )
+    }
+    }
 }

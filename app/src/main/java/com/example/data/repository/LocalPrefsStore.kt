@@ -65,6 +65,12 @@ class LocalPrefsStore(private val context: Context) {
     private val keyJaapCount = intPreferencesKey("jaap_total_count")
     private val keyJaapMalas = intPreferencesKey("jaap_completed_malas")
     private val keyJaapMantra = stringPreferencesKey("jaap_mantra_id")
+    private val keyAdsEnabled = booleanPreferencesKey("ads_enabled")
+    private val keyConsentDecided = booleanPreferencesKey("gdpr_consent_decided")
+    private val keyBirthNakshatra = intPreferencesKey("birth_nakshatra_index")
+    private val keyJaapTarget = intPreferencesKey("jaap_sankalpa_target")
+    private val keyJaapStreak = intPreferencesKey("jaap_streak_days")
+    private val keyLastJaapDate = stringPreferencesKey("jaap_last_date_iso")
 
     val lastUpdateCheckMs: Flow<Long> = context.panchangDataStore.data.map { prefs ->
         prefs[keyLastUpdateCheck] ?: 0L
@@ -143,6 +149,26 @@ class LocalPrefsStore(private val context: Context) {
 
     val selectedMantraId: Flow<String> = context.panchangDataStore.data.map { prefs ->
         prefs[keyJaapMantra] ?: "om_namah_shivaya"
+    }
+
+    val adsEnabled: Flow<Boolean> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyAdsEnabled] ?: true
+    }
+
+    val consentDecided: Flow<Boolean> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyConsentDecided] ?: false
+    }
+
+    val birthNakshatraIndex: Flow<Int> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyBirthNakshatra] ?: 0
+    }
+
+    val jaapTarget: Flow<Int> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyJaapTarget] ?: 108
+    }
+
+    val jaapStreakDays: Flow<Int> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyJaapStreak] ?: 0
     }
 
     suspend fun cacheNotificationSettings(
@@ -378,11 +404,20 @@ class LocalPrefsStore(private val context: Context) {
     }
 
     suspend fun incrementJaap(goal: Int = 108) {
+        val today = java.time.LocalDate.now()
+        val todayIso = today.toString()
+        val yesterdayIso = today.minusDays(1).toString()
         context.panchangDataStore.edit { prefs ->
             val next = (prefs[keyJaapCount] ?: 0) + 1
             prefs[keyJaapCount] = next
             if (next % goal == 0) {
                 prefs[keyJaapMalas] = (prefs[keyJaapMalas] ?: 0) + 1
+            }
+            val lastDate = prefs[keyLastJaapDate]
+            if (lastDate != todayIso) {
+                val curStreak = prefs[keyJaapStreak] ?: 0
+                prefs[keyJaapStreak] = if (lastDate == yesterdayIso) curStreak + 1 else 1
+                prefs[keyLastJaapDate] = todayIso
             }
         }
     }
@@ -396,6 +431,37 @@ class LocalPrefsStore(private val context: Context) {
     suspend fun setSelectedMantraId(id: String) {
         context.panchangDataStore.edit { prefs ->
             prefs[keyJaapMantra] = id
+        }
+    }
+
+    suspend fun setAdsEnabled(enabled: Boolean) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyAdsEnabled] = enabled
+        }
+    }
+
+    suspend fun setConsentChoice(acceptedAds: Boolean) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyConsentDecided] = true
+            prefs[keyAdsEnabled] = acceptedAds
+        }
+    }
+
+    suspend fun resetConsent() {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyConsentDecided] = false
+        }
+    }
+
+    suspend fun setBirthNakshatraIndex(index: Int) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyBirthNakshatra] = index.coerceIn(0, 26)
+        }
+    }
+
+    suspend fun setJaapTarget(target: Int) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyJaapTarget] = target.coerceIn(108, 1_000_000)
         }
     }
 

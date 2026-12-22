@@ -30,6 +30,14 @@ sealed interface UpdateCheckResult {
     data class Error(val message: String) : UpdateCheckResult
 }
 
+data class ReleaseHistoryItem(
+    val tag: String,
+    val title: String,
+    val publishedDate: String,
+    val notes: String,
+    val url: String
+)
+
 /**
  * Google Play compliant GitHub Releases update checker.
  * Queries GitHub Releases API over HTTPS, validates release and asset URLs strictly against
@@ -44,6 +52,39 @@ class UpdateChecker(
         .followRedirects(true)
         .build()
 ) {
+    suspend fun fetchReleaseHistory(overrideRepoSlug: String = "", limit: Int = 8): List<ReleaseHistoryItem> =
+        withContext(Dispatchers.IO) {
+            val repoSlug = overrideRepoSlug.trim()
+                .ifBlank { context.getString(R.string.github_releases_repo).trim() }
+            if (!repoSlug.matches(REPO_REGEX)) return@withContext emptyList()
+            runCatching {
+                val request = Request.Builder()
+                    .url("https://api.github.com/repos/$repoSlug/releases?per_page=$limit")
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "SuryaPanchang/${BuildConfig.VERSION_NAME}")
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@withContext emptyList()
+                    val arr = org.json.JSONArray(response.body?.string().orEmpty())
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val tag = obj.optString("tag_name").ifBlank { continue }
+                            val name = obj.optString("name").ifBlank { tag }
+                            val date = obj.optString("published_at").take(10)
+                            val body = obj.optString("body").trim()
+                                .ifBlank { "Bug fixes, Panchang improvements, and updated releases." }
+                                .take(500)
+                            val htmlUrl = obj.optString("html_url").trim()
+                            val safeUrl = if (isAllowedHttpsUrl(htmlUrl)) htmlUrl
+                            else "https://github.com/$repoSlug/releases"
+                            add(ReleaseHistoryItem(tag, name, date, body, safeUrl))
+                        }
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+
     suspend fun checkForUpdates(overrideRepoSlug: String = ""): UpdateCheckResult =
         withContext(Dispatchers.IO) {
             val current = BuildConfig.VERSION_NAME

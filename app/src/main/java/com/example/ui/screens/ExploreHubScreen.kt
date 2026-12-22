@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.SectionHeader
+import com.example.ui.i18n.LocalAppStrings
 
 enum class ExploreDestination {
     LIVE_DARSHAN,
@@ -53,8 +54,10 @@ enum class ExploreDestination {
 @Composable
 fun ExploreHubScreen(
     onNavigate: (ExploreDestination) -> Unit,
-    onShareDailyCard: () -> Unit
+    onShareDailyCard: () -> Unit,
+    onExportCalendarIcs: () -> Unit = {}
 ) {
+    val s = LocalAppStrings.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -62,16 +65,16 @@ fun ExploreHubScreen(
     ) {
         item {
             SectionHeader(
-                title = "Explore Jyotish & Devotion",
-                subtitle = "Horoscopes, Kundali, Jaap Mala, Shubh dates & reminders"
+                title = s.exploreTitle,
+                subtitle = s.exploreSubtitle
             )
         }
 
         item {
             HubCard(
                 icon = Icons.Rounded.LiveTv,
-                title = "Live Temple Darshan",
-                subtitle = "Embedded YouTube live streams from official temple channels",
+                title = s.exploreLiveDarshanTitle,
+                subtitle = s.exploreLiveDarshanSub,
                 tag = "explore_live_darshan",
                 onClick = { onNavigate(ExploreDestination.LIVE_DARSHAN) }
             )
@@ -79,8 +82,8 @@ fun ExploreHubScreen(
         item {
             HubCard(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "Daily Rashifal",
-                subtitle = "Lunar transit predictions for all 12 Vedic signs",
+                title = s.exploreRashifalTitle,
+                subtitle = s.exploreRashifalSub,
                 tag = "explore_rashifal",
                 onClick = { onNavigate(ExploreDestination.RASHIFAL) }
             )
@@ -88,8 +91,8 @@ fun ExploreHubScreen(
         item {
             HubCard(
                 icon = Icons.Rounded.Favorite,
-                title = "Kundali & Gun Milan",
-                subtitle = "North Indian Lagna chart & 36-point compatibility",
+                title = s.exploreKundaliTitle,
+                subtitle = s.exploreKundaliSub,
                 tag = "explore_kundali",
                 onClick = { onNavigate(ExploreDestination.KUNDALI) }
             )
@@ -97,8 +100,8 @@ fun ExploreHubScreen(
         item {
             HubCard(
                 icon = Icons.Rounded.SelfImprovement,
-                title = "Devotional Library & Jaap Mala",
-                subtitle = "Aarti, Chalisa, Kathas & 108-bead haptic counter",
+                title = s.exploreDevotionalTitle,
+                subtitle = s.exploreDevotionalSub,
                 tag = "explore_devotional",
                 onClick = { onNavigate(ExploreDestination.DEVOTIONAL) }
             )
@@ -109,8 +112,8 @@ fun ExploreHubScreen(
         item {
             HubCard(
                 icon = Icons.Rounded.EventAvailable,
-                title = "Shubh Muhurat Finder",
-                subtitle = "Vivah, Griha Pravesh, Vehicle, Naming & Business dates",
+                title = s.exploreMuhuratFinderTitle,
+                subtitle = s.exploreMuhuratFinderSub,
                 tag = "explore_muhurat_finder",
                 onClick = { onNavigate(ExploreDestination.MUHURAT_FINDER) }
             )
@@ -118,8 +121,8 @@ fun ExploreHubScreen(
         item {
             HubCard(
                 icon = Icons.Rounded.NotificationsActive,
-                title = "Festival & Puja Reminders",
-                subtitle = "Ekadashi, Pradosh, Purnima, Amavasya & Shraddha alerts",
+                title = s.exploreRemindersTitle,
+                subtitle = s.exploreRemindersSub,
                 tag = "explore_reminders",
                 onClick = { onNavigate(ExploreDestination.REMINDERS) }
             )
@@ -127,8 +130,8 @@ fun ExploreHubScreen(
         item {
             HubCard(
                 icon = Icons.Rounded.CalendarMonth,
-                title = "Monthly Hindu Calendar",
-                subtitle = "Full month Tithi grid & major festivals",
+                title = s.exploreCalendarTitle,
+                subtitle = s.exploreCalendarSub,
                 tag = "explore_calendar",
                 onClick = { onNavigate(ExploreDestination.CALENDAR) }
             )
@@ -136,10 +139,19 @@ fun ExploreHubScreen(
         item {
             HubCard(
                 icon = Icons.Rounded.Share,
-                title = "Share Daily Panchang Card",
-                subtitle = "Export a festive image card for WhatsApp & family",
+                title = s.exploreShareTitle,
+                subtitle = s.exploreShareSub,
                 tag = "explore_share_card",
                 onClick = onShareDailyCard
+            )
+        }
+        item {
+            HubCard(
+                icon = Icons.Rounded.CalendarMonth,
+                title = s.exploreExportIcsTitle,
+                subtitle = s.exploreExportIcsSub,
+                tag = "explore_export_ics",
+                onClick = onExportCalendarIcs
             )
         }
 

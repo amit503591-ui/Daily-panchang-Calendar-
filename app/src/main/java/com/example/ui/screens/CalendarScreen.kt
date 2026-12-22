@@ -25,11 +25,13 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppLanguage
 import com.example.data.model.DailyPanchang
 import com.example.data.model.MuhuratCategory
 import com.example.data.model.VedicFestival
@@ -51,6 +54,9 @@ import java.time.DayOfWeek
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
+import com.example.ui.components.VratVidhiSection
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.PanchangTermLocalizer
 import com.example.ui.theme.SacredSaffron
 import java.time.LocalDate
 import java.time.YearMonth
@@ -58,6 +64,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val MONTH_YEAR_FMT = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
+private val MONTH_YEAR_FMT_HI = DateTimeFormatter.ofPattern("MMMM yyyy", Locale("hi", "IN"))
 private val SHORT_DAY_FMT = DateTimeFormatter.ofPattern("d MMM", Locale.US)
 
 @Composable
@@ -71,14 +78,17 @@ fun CalendarScreen(
     onSelectDate: (LocalDate) -> Unit,
     onBookmarkFestival: (VedicFestival) -> Unit,
     todayPanchang: DailyPanchang = selectedPanchang,
-    vratEntries: List<VratEntry> = emptyList()
+    vratEntries: List<VratEntry> = emptyList(),
+    onExportCalendarIcs: () -> Unit = {}
 ) {
+    val s = LocalAppStrings.current
+    val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
     val today = remember { LocalDate.now() }
     val todayLoggedVrats = remember(vratEntries, today) {
         val iso = today.toString()
         vratEntries.filter { it.dateIso == iso }
     }
-    val weeklyVrat = remember(today) { weeklyVratFor(today.dayOfWeek) }
+    val weeklyVrat = remember(today, isHi) { weeklyVratFor(today.dayOfWeek, isHi) }
     val festivalDays = remember(monthFestivals) {
         monthFestivals.groupBy { it.date }
     }
@@ -138,12 +148,13 @@ fun CalendarScreen(
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = visibleMonth.format(MONTH_YEAR_FMT),
+                                text = visibleMonth.format(if (isHi) MONTH_YEAR_FMT_HI else MONTH_YEAR_FMT),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "${selectedPanchang.lunarMonthName} • Samvat ${selectedPanchang.vikramSamvat}",
+                                text = if (isHi) "${PanchangTermLocalizer.month(selectedPanchang.lunarMonthName, s.language)} • संवत् ${selectedPanchang.vikramSamvat}"
+                                else "${selectedPanchang.lunarMonthName} • Samvat ${selectedPanchang.vikramSamvat}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.secondary
                             )
@@ -163,7 +174,9 @@ fun CalendarScreen(
 
                     // Weekday header
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEachIndexed { idx, label ->
+                        val weekdays = if (isHi) listOf("रवि", "सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि")
+                        else listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+                        weekdays.forEachIndexed { idx, label ->
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelSmall,
@@ -271,23 +284,27 @@ fun CalendarScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = selectedPanchang.date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US)),
+                            text = selectedPanchang.date.format(
+                                DateTimeFormatter.ofPattern("EEE, d MMM yyyy", if (isHi) Locale("hi", "IN") else Locale.US)
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         StatusPill(
-                            text = selectedPanchang.paksha,
+                            text = PanchangTermLocalizer.paksha(selectedPanchang.paksha, s.language),
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     Text(
-                        text = "${selectedPanchang.tithiName}  •  ${selectedPanchang.nakshatraName} (Pada ${selectedPanchang.nakshatraPada})",
+                        text = if (isHi) "${PanchangTermLocalizer.tithi(selectedPanchang.tithiName, s.language)}  •  ${PanchangTermLocalizer.nakshatra(selectedPanchang.nakshatraName, s.language)} (पाद ${selectedPanchang.nakshatraPada})"
+                        else "${selectedPanchang.tithiName}  •  ${selectedPanchang.nakshatraName} (Pada ${selectedPanchang.nakshatraPada})",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Yoga: ${selectedPanchang.yogaName}  •  Karana: ${selectedPanchang.karanaName}  •  Rahu: ${selectedPanchang.rahuKaal.timingWindow}",
+                        text = if (isHi) "योग: ${PanchangTermLocalizer.yoga(selectedPanchang.yogaName, s.language)}  •  करण: ${PanchangTermLocalizer.karana(selectedPanchang.karanaName, s.language)}  •  राहु: ${selectedPanchang.rahuKaal.timingWindow}"
+                        else "Yoga: ${selectedPanchang.yogaName}  •  Karana: ${selectedPanchang.karanaName}  •  Rahu: ${selectedPanchang.rahuKaal.timingWindow}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -298,11 +315,26 @@ fun CalendarScreen(
         // Adsterra Banner between calendar & festival list
         item { AdsterraBanner(placementTag = "calendar_mid") }
 
+        // Export Yearly Festivals (.ics)
+        item {
+            OutlinedButton(
+                onClick = onExportCalendarIcs,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("export_calendar_ics_button")
+            ) {
+                Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(s.exportCalendarIcs)
+            }
+        }
+
         // Monthly Festivals & Vratalu
         item {
             SectionHeader(
-                title = "Festivals & Ekadashi",
-                subtitle = "Major Hindu observances in ${visibleMonth.format(MONTH_YEAR_FMT)}"
+                title = if (isHi) "प्रमुख पर्व एवं एकादशी" else "Festivals & Ekadashi",
+                subtitle = if (isHi) "${visibleMonth.format(MONTH_YEAR_FMT_HI)} के प्रमुख व्रत व त्योहार"
+                else "Major Hindu observances in ${visibleMonth.format(MONTH_YEAR_FMT)}"
             )
         }
 
@@ -314,7 +346,7 @@ fun CalendarScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "No major observances calculated for this view.",
+                        text = if (isHi) "इस माह के लिए कोई प्रमुख पर्व नहीं मिला।" else "No major observances calculated for this view.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -389,6 +421,7 @@ fun CalendarScreen(
             }
         }
 
+        item { VratVidhiSection() }
         item { Spacer(Modifier.height(12.dp)) }
     }
 }
@@ -399,14 +432,21 @@ private data class WeeklyVratGuide(
     val observance: String
 )
 
-private fun weeklyVratFor(dayOfWeek: DayOfWeek): WeeklyVratGuide = when (dayOfWeek) {
-    DayOfWeek.MONDAY -> WeeklyVratGuide("Somwar Vrat", "Lord Shiva", "Milk/water abhishek, Bilva leaves & Om Namah Shivaya")
-    DayOfWeek.TUESDAY -> WeeklyVratGuide("Mangalwar Vrat", "Lord Hanuman", "Hanuman Chalisa recitation, red flowers & sattvik meal")
-    DayOfWeek.WEDNESDAY -> WeeklyVratGuide("Budhwar Vrat", "Lord Ganesha & Budh", "Durva grass offering & green moong charity")
-    DayOfWeek.THURSDAY -> WeeklyVratGuide("Guruwar Vrat", "Lord Vishnu & Brihaspati", "Yellow attire, chana dal offering & Vishnu Sahasranama")
-    DayOfWeek.FRIDAY -> WeeklyVratGuide("Shukrawar Vrat", "Maa Lakshmi & Santoshi Mata", "Evening ghee diya, kheer offering & gratitude")
-    DayOfWeek.SATURDAY -> WeeklyVratGuide("Shaniwar Vrat", "Lord Shani & Hanuman", "Sesame oil lamp, Sundarkand & service to the needy")
-    DayOfWeek.SUNDAY -> WeeklyVratGuide("Raviwar Vrat", "Lord Surya Dev", "Morning Arghya to the rising Sun & Aditya Hridaya Stotram")
+private fun weeklyVratFor(dayOfWeek: DayOfWeek, isHi: Boolean): WeeklyVratGuide = when (dayOfWeek) {
+    DayOfWeek.MONDAY -> if (isHi) WeeklyVratGuide("सोमवार व्रत", "भगवान शिव", "जल/दूध अभिषेक, बेलपत्र एवं ॐ नमः शिवाय जप")
+    else WeeklyVratGuide("Somwar Vrat", "Lord Shiva", "Milk/water abhishek, Bilva leaves & Om Namah Shivaya")
+    DayOfWeek.TUESDAY -> if (isHi) WeeklyVratGuide("मंगलवार व्रत", "भगवान हनुमान", "हनुमान चालीसा पाठ, लाल पुष्प व सात्विक आहार")
+    else WeeklyVratGuide("Mangalwar Vrat", "Lord Hanuman", "Hanuman Chalisa recitation, red flowers & sattvik meal")
+    DayOfWeek.WEDNESDAY -> if (isHi) WeeklyVratGuide("बुधवार व्रत", "श्री गणेश एवं बुध देव", "दूर्वा अर्पण एवं हरी मूंग का दान")
+    else WeeklyVratGuide("Budhwar Vrat", "Lord Ganesha & Budh", "Durva grass offering & green moong charity")
+    DayOfWeek.THURSDAY -> if (isHi) WeeklyVratGuide("गुरुवार व्रत", "भगवान विष्णु एवं बृहस्पति", "पीले वस्त्र, चना दाल अर्पण व विष्णु सहस्रनाम")
+    else WeeklyVratGuide("Guruwar Vrat", "Lord Vishnu & Brihaspati", "Yellow attire, chana dal offering & Vishnu Sahasranama")
+    DayOfWeek.FRIDAY -> if (isHi) WeeklyVratGuide("शुक्रवार व्रत", "माँ लक्ष्मी एवं संतोषी माता", "संध्या घी दीपक, खीर भोग एवं कृतज्ञता")
+    else WeeklyVratGuide("Shukrawar Vrat", "Maa Lakshmi & Santoshi Mata", "Evening ghee diya, kheer offering & gratitude")
+    DayOfWeek.SATURDAY -> if (isHi) WeeklyVratGuide("शनिवार व्रत", "भगवान शनि एवं हनुमान", "तिल तेल दीपक, सुंदरकांड एवं सेवा कार्य")
+    else WeeklyVratGuide("Shaniwar Vrat", "Lord Shani & Hanuman", "Sesame oil lamp, Sundarkand & service to the needy")
+    DayOfWeek.SUNDAY -> if (isHi) WeeklyVratGuide("रविवार व्रत", "भगवान सूर्य देव", "प्रातः अर्घ्य एवं आदित्य हृदय स्तोत्र पाठ")
+    else WeeklyVratGuide("Raviwar Vrat", "Lord Surya Dev", "Morning Arghya to the rising Sun & Aditya Hridaya Stotram")
 }
 
 @Composable
@@ -419,8 +459,10 @@ private fun TodayVratCard(
     onJumpToday: () -> Unit,
     onBookmarkTodayVrat: (VedicFestival) -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
     val primaryLunarVrat = todayPanchang.festivals.firstOrNull()
-    val dateLabel = today.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale.US))
+    val dateLabel = today.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", if (isHi) Locale("hi", "IN") else Locale.US))
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -450,7 +492,7 @@ private fun TodayVratCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Today's Vrat",
+                        text = s.todaysVratTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -463,11 +505,11 @@ private fun TodayVratCard(
                     ) {
                         Icon(Icons.Rounded.Today, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(4.dp))
-                        Text("Today")
+                        Text(s.todayJump)
                     }
                 } else {
                     StatusPill(
-                        text = todayPanchang.paksha,
+                        text = PanchangTermLocalizer.paksha(todayPanchang.paksha, s.language),
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     )
@@ -475,7 +517,7 @@ private fun TodayVratCard(
             }
 
             Text(
-                text = "$dateLabel  •  ${todayPanchang.tithiName}",
+                text = "$dateLabel  •  ${PanchangTermLocalizer.tithi(todayPanchang.tithiName, s.language)}",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary
             )

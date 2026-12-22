@@ -27,20 +27,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,11 +59,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppLanguage
 import com.example.data.model.DevotionalCategory
 import com.example.data.model.DevotionalLibrary
 import com.example.data.model.DevotionalText
+import com.example.ui.audio.DevotionalAudioHelper
 import com.example.ui.components.AdsterraBanner
+import com.example.ui.components.AdsterraRuntimeState
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.VratVidhiSection
+import com.example.ui.i18n.LocalAppStrings
+
+private val SANKALPA_TARGETS = listOf(108, 1008, 11000, 125000)
 
 @Composable
 fun DevotionalScreen(
@@ -65,16 +79,38 @@ fun DevotionalScreen(
     selectedMantraId: String,
     onSelectMantra: (String) -> Unit,
     onTapBead: () -> Unit,
-    onResetJaap: () -> Unit
+    onResetJaap: () -> Unit,
+    jaapTarget: Int = 108,
+    jaapStreakDays: Int = 0,
+    onSetJaapTarget: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val s = LocalAppStrings.current
+    val isHi = s.language == AppLanguage.HINDI || s.language == AppLanguage.SANSKRIT || s.language == AppLanguage.MARATHI
+
     var selectedCategory by remember { mutableStateOf<DevotionalCategory?>(null) }
     var readingText by remember { mutableStateOf<DevotionalText?>(null) }
+    var focusMode by remember { mutableStateOf(false) }
+
+    val speaker = remember { DevotionalAudioHelper.ChantingSpeaker(context) }
+    DisposableEffect(Unit) {
+        onDispose {
+            AdsterraRuntimeState.focusModeHidden = false
+            speaker.release()
+        }
+    }
+    DisposableEffect(focusMode) {
+        AdsterraRuntimeState.focusModeHidden = focusMode
+        onDispose {}
+    }
+
     val selectedMantra = remember(selectedMantraId) {
         DevotionalLibrary.MANTRAS.firstOrNull { it.id == selectedMantraId } ?: DevotionalLibrary.MANTRAS.first()
     }
     val currentBead = jaapTotalCount % selectedMantra.countGoal
     val progress = currentBead.toFloat() / selectedMantra.countGoal.toFloat()
+    val targetProgress = (jaapTotalCount.toFloat() / jaapTarget.coerceAtLeast(108).toFloat()).coerceIn(0f, 1f)
     val filteredTexts = remember(selectedCategory) {
         if (selectedCategory == null) DevotionalLibrary.TEXTS
         else DevotionalLibrary.TEXTS.filter { it.category == selectedCategory }
@@ -88,11 +124,19 @@ fun DevotionalScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Interactive 108-bead Jaap Mala Counter
         item {
             SectionHeader(
-                title = "Jaap Mala Counter",
-                subtitle = "Tap the sacred circle for vibration feedback • 108 beads = 1 Mala"
+                title = s.jaapMalaTitle,
+                subtitle = if (isHi) "108 मनके = 1 माला • घंटी व उच्चारण सुविधा" else "108 beads = 1 Mala • Bell chime & TTS",
+                trailing = {
+                    FilterChip(
+                        selected = focusMode,
+                        onClick = { focusMode = !focusMode },
+                        leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text(if (focusMode) s.exitReadingMode else s.readingMode) },
+                        modifier = Modifier.testTag("devotional_focus_mode_chip")
+                    )
+                }
             )
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -129,12 +173,33 @@ fun DevotionalScreen(
                         textAlign = TextAlign.Center
                     )
 
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { DevotionalAudioHelper.playTempleBell(scope) },
+                            modifier = Modifier.testTag("play_temple_bell_button")
+                        ) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(s.playChime)
+                        }
+                        OutlinedButton(
+                            onClick = { speaker.speak(selectedMantra.sanskrit, hindiPreferred = true) },
+                            modifier = Modifier.testTag("listen_mantra_button")
+                        ) {
+                            Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(s.listen)
+                        }
+                    }
+
                     Box(
                         modifier = Modifier
                             .size(188.dp)
                             .clip(CircleShape)
                             .clickable {
-                                vibrateGentle(context, (jaapTotalCount + 1) % 108 == 0)
+                                val completingMala = (jaapTotalCount + 1) % 108 == 0
+                                vibrateGentle(context, completingMala)
+                                if (completingMala) DevotionalAudioHelper.playTempleBell(scope)
                                 onTapBead()
                             }
                             .testTag("jaap_bead_button"),
@@ -148,7 +213,7 @@ fun DevotionalScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
                                 imageVector = Icons.Rounded.SelfImprovement,
-                                contentDescription = "Count bead",
+                                contentDescription = s.tapToChant,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(28.dp)
                             )
@@ -158,7 +223,7 @@ fun DevotionalScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Tap to chant",
+                                text = s.tapToChant,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -172,40 +237,69 @@ fun DevotionalScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("$jaapCompletedMalas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("Malas Done", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(s.malasDone, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("$jaapTotalCount", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("Total Chants", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(s.totalChants, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        OutlinedButton(onClick = onResetJaap, modifier = Modifier.testTag("jaap_reset_button")) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Reset")
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$jaapStreakDays", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(s.streakDays, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
+
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("${s.sankalpaTarget}: $jaapTotalCount / $jaapTarget", style = MaterialTheme.typography.labelLarge)
+                        LinearProgressIndicator(
+                            progress = { targetProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50))
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(SANKALPA_TARGETS) { goal ->
+                                FilterChip(
+                                    selected = jaapTarget == goal,
+                                    onClick = { onSetJaapTarget(goal) },
+                                    label = { Text("$goal") }
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedButton(onClick = onResetJaap, modifier = Modifier.testTag("jaap_reset_button")) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(s.reset)
                     }
                 }
             }
         }
 
-        item { AdsterraBanner(placementTag = "devotional_mid") }
+        if (!focusMode) {
+            item { AdsterraBanner(placementTag = "devotional_mid") }
+        }
 
         item {
-            SectionHeader(
-                title = "Aarti, Chalisa & Katha",
-                subtitle = "Daily devotional library for morning & evening worship"
-            )
+            SectionHeader(title = s.libraryTitle)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = selectedCategory == null,
                     onClick = { selectedCategory = null },
-                    label = { Text("All") }
+                    label = { Text(s.all) }
                 )
                 DevotionalCategory.entries.forEach { cat ->
+                    val label = when (cat) {
+                        DevotionalCategory.AARTI -> s.aartiLabel
+                        DevotionalCategory.CHALISA -> s.chalisaLabel
+                        DevotionalCategory.KATHA -> s.kathaLabel
+                    }
                     FilterChip(
                         selected = selectedCategory == cat,
                         onClick = { selectedCategory = cat },
-                        label = { Text(cat.label) }
+                        label = { Text(label) }
                     )
                 }
             }
@@ -240,17 +334,31 @@ fun DevotionalScreen(
                         Text(doc.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text("${doc.deity} • ${doc.weekdayHint}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(doc.category.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = when (doc.category) {
+                            DevotionalCategory.AARTI -> s.aartiLabel
+                            DevotionalCategory.CHALISA -> s.chalisaLabel
+                            DevotionalCategory.KATHA -> s.kathaLabel
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
+
+        item { VratVidhiSection() }
 
         item { Spacer(Modifier.height(14.dp)) }
     }
 
     readingText?.let { doc ->
         AlertDialog(
-            onDismissRequest = { readingText = null },
+            onDismissRequest = {
+                speaker.stop()
+                readingText = null
+            },
             title = { Text(doc.title, style = MaterialTheme.typography.headlineSmall) },
             text = {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -265,28 +373,48 @@ fun DevotionalScreen(
                     }
                 }
             },
+            dismissButton = {
+                TextButton(onClick = {
+                    val fullText = buildString {
+                        append(doc.openingVerse).append(". ")
+                        doc.verses.forEach { append(it).append(". ") }
+                    }
+                    speaker.speak(fullText, hindiPreferred = doc.category != DevotionalCategory.KATHA)
+                }) {
+                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(s.listen)
+                }
+            },
             confirmButton = {
-                TextButton(onClick = { readingText = null }) { Text("Close") }
+                TextButton(onClick = {
+                    speaker.stop()
+                    readingText = null
+                }) {
+                    Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(s.close)
+                }
             }
         )
     }
 }
 
-private fun vibrateGentle(context: Context, malaComplete: Boolean) {
-    val ms = if (malaComplete) 140L else 28L
+private fun vibrateGentle(context: Context, longPulse: Boolean) {
     runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            vm?.defaultVibrator?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+            vm?.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
-            val vib = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vib?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
-            } else {
-                @Suppress("DEPRECATION")
-                vib?.vibrate(ms)
-            }
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        } ?: return
+        val ms = if (longPulse) 140L else 28L
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(ms)
         }
     }
 }
