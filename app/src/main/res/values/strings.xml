@@ -4,7 +4,7 @@
     <string name="notification_channel_name">Daily Panchang &amp; Rashifal</string>
     <string name="notification_channel_desc">Morning Tithi, Abhijit Muhurat, and personalized daily Rashifal updates.</string>
     <!-- Default GitHub repository slug used for automatic and manual APK release update checks -->
-    <string name="github_releases_repo" translatable="false">amit503591-ui/Daily-panchang-Calendar</string>
+    <string name="github_releases_repo" translatable="false">amit503591-ui/Daily-panchang-Calendar-</string>
     <string name="ad_sponsored_label">Sponsored</string>
     <string name="ad_unavailable">Ad space unavailable offline</string>
     <string name="privacy_policy_title">Privacy &amp; Data Safety</string>

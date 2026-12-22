@@ -126,7 +126,7 @@ Two workflows are included under `.github/workflows/`:
 
 ## In-App Update Checks
 
-Surya Panchang checks the configured GitHub Releases repository (`amit503591-ui/Daily-panchang-Calendar` by default, editable in **Settings → GitHub Release Updates**) over HTTPS and opens release downloads safely in your browser without requiring `REQUEST_INSTALL_PACKAGES`.
+Surya Panchang checks the configured GitHub Releases repository (`amit503591-ui/Daily-panchang-Calendar-` by default, editable in **Settings → GitHub Release Updates**) over HTTPS and opens release downloads safely in your browser without requiring `REQUEST_INSTALL_PACKAGES`.
 
 ---
 

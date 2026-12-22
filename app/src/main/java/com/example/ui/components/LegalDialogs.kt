@@ -241,7 +241,7 @@ private val TERMS_SECTIONS_HI = listOf(
 )
 
 private val OSS_SECTIONS_EN = listOf(
-    "App Source & Distribution" to "Surya Panchang releases are built transparently via GitHub Actions from repository: amit503591-ui/Daily-panchang-Calendar. Signed APKs and Play App Bundles are published directly to GitHub Releases.",
+    "App Source & Distribution" to "Surya Panchang releases are built transparently via GitHub Actions from repository: amit503591-ui/Daily-panchang-Calendar-. Signed APKs and Play App Bundles are published directly to GitHub Releases.",
     "AndroidX & Jetpack Compose (Apache 2.0)" to "Copyright © Google LLC. Core UI toolkit, Material 3 components, DataStore, Lifecycle, and AppCompat libraries licensed under the Apache License, Version 2.0.",
     "Kotlin & kotlinx.coroutines (Apache 2.0)" to "Copyright © JetBrains s.r.o. Programming language runtime and asynchronous coroutine libraries licensed under Apache 2.0.",
     "OkHttp (Apache 2.0)" to "Copyright © Square, Inc. HTTPS client used exclusively for GitHub Releases update and changelog checks.",
@@ -249,7 +249,7 @@ private val OSS_SECTIONS_EN = listOf(
 )
 
 private val OSS_SECTIONS_HI = listOf(
-    "ऐप स्रोत एवं वितरण" to "सूर्य पंचांग की रिलीज़ GitHub Actions द्वारा amit503591-ui/Daily-panchang-Calendar से तैयार की जाती हैं।",
+    "ऐप स्रोत एवं वितरण" to "सूर्य पंचांग की रिलीज़ GitHub Actions द्वारा amit503591-ui/Daily-panchang-Calendar- से तैयार की जाती हैं।",
     "AndroidX एवं Jetpack Compose (Apache 2.0)" to "Copyright © Google LLC — UI, Material 3, DataStore एवं Lifecycle पुस्तकालय Apache 2.0 लाइसेंस के अंतर्गत।",
     "Kotlin एवं Coroutines (Apache 2.0)" to "Copyright © JetBrains s.r.o. — Apache 2.0 लाइसेंस।",
     "OkHttp (Apache 2.0)" to "Copyright © Square, Inc. — सुरक्षित HTTPS अपडेट जांच हेतु।",
