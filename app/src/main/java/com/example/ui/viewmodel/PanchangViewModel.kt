@@ -23,7 +23,6 @@ import com.example.data.model.UserPreferences
 import com.example.data.model.VedicFestival
 import com.example.data.model.VratEntry
 import com.example.data.repository.LocalPrefsStore
-import com.example.data.repository.PanchangFirestoreRepository
 import com.example.data.repository.UpdateCheckResult
 import com.example.data.repository.UpdateChecker
 import com.example.notifications.CustomReminderReceiver
@@ -32,8 +31,6 @@ import com.example.ui.share.FestivalIcsExporter
 import com.example.ui.share.PanchangShareHelper
 import com.example.widget.CurrentSlotWidgetProvider
 import com.example.widget.PanchangWidgetProvider
-import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,19 +53,14 @@ sealed interface UiState<out T> {
 }
 
 /**
- * Supports both guest (local DataStore) and authenticated Google Sign-In (Firestore cloud sync)
- * modes. Firestore is NEVER accessed when [currentUserId] is null.
+ * Manages offline-first Vedic Panchang calculations, reminders, bookmarks, vrat notes,
+ * and preferences stored privately on the device via DataStore.
  */
 class PanchangViewModel(
-    private val repository: PanchangFirestoreRepository?,
     private val localPrefs: LocalPrefsStore,
     private val updateChecker: UpdateChecker,
-    private val appContext: Context,
-    private val currentUserId: String?,
-    private val initialDisplayName: String
+    private val appContext: Context
 ) : ViewModel() {
-
-    val isSignedIn: Boolean = !currentUserId.isNullOrBlank() && repository != null
 
     private val _selectedDate = MutableStateFlow(LocalDate.now())
     val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
@@ -85,88 +77,43 @@ class PanchangViewModel(
     val messages = _messages.asSharedFlow()
 
     val preferencesState: StateFlow<UiState<UserPreferences?>> =
-        if (isSignedIn && repository != null && currentUserId != null) {
-            repository.observeUserPreferences(currentUserId)
-                .map<UserPreferences?, UiState<UserPreferences?>> { UiState.Success(it) }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val rootError = firestoreError ?: error
-                    Log.w(TAG, "Error observing preferences", rootError)
-                    emit(UiState.Error(rootError.message ?: "Unable to load preferences"))
-                }
-        } else {
-            localPrefs.localUserPreferences
-                .map<UserPreferences, UiState<UserPreferences?>> { UiState.Success(it) }
-                .catch { emit(UiState.Success(UserPreferences(userId = "guest"))) }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-            initialValue = UiState.Loading
-        )
+        localPrefs.localUserPreferences
+            .map<UserPreferences, UiState<UserPreferences?>> { UiState.Success(it) }
+            .catch { emit(UiState.Success(UserPreferences())) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = UiState.Loading
+            )
 
     val savedMuhuratsState: StateFlow<UiState<List<SavedMuhurat>>> =
-        if (isSignedIn && repository != null && currentUserId != null) {
-            repository.observeSavedMuhurats(currentUserId)
-                .map<List<SavedMuhurat>, UiState<List<SavedMuhurat>>> { UiState.Success(it) }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val rootError = firestoreError ?: error
-                    Log.w(TAG, "Error observing saved muhurats", rootError)
-                    emit(UiState.Error(rootError.message ?: "Unable to load saved muhurats"))
-                }
-        } else {
-            localPrefs.localSavedMuhurats
-                .map<List<SavedMuhurat>, UiState<List<SavedMuhurat>>> { UiState.Success(it) }
-                .catch { emit(UiState.Success(emptyList())) }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-            initialValue = UiState.Loading
-        )
+        localPrefs.localSavedMuhurats
+            .map<List<SavedMuhurat>, UiState<List<SavedMuhurat>>> { UiState.Success(it) }
+            .catch { emit(UiState.Success(emptyList())) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = UiState.Loading
+            )
 
     val vratEntriesState: StateFlow<UiState<List<VratEntry>>> =
-        if (isSignedIn && repository != null && currentUserId != null) {
-            repository.observeVratEntries(currentUserId)
-                .map<List<VratEntry>, UiState<List<VratEntry>>> { UiState.Success(it) }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val rootError = firestoreError ?: error
-                    Log.w(TAG, "Error observing vrat entries", rootError)
-                    emit(UiState.Error(rootError.message ?: "Unable to load vrat entries"))
-                }
-        } else {
-            localPrefs.localVratEntries
-                .map<List<VratEntry>, UiState<List<VratEntry>>> { UiState.Success(it) }
-                .catch { emit(UiState.Success(emptyList())) }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-            initialValue = UiState.Loading
-        )
+        localPrefs.localVratEntries
+            .map<List<VratEntry>, UiState<List<VratEntry>>> { UiState.Success(it) }
+            .catch { emit(UiState.Success(emptyList())) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = UiState.Loading
+            )
 
     val activePrefs: StateFlow<UserPreferences> = preferencesState
         .map { state ->
-            (state as? UiState.Success)?.data ?: UserPreferences(
-                userId = currentUserId ?: "guest",
-                displayName = initialDisplayName
-            )
+            (state as? UiState.Success)?.data ?: UserPreferences()
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-            initialValue = UserPreferences(
-                userId = currentUserId ?: "guest",
-                displayName = initialDisplayName
-            )
+            initialValue = UserPreferences()
         )
 
     val dailyPanchang: StateFlow<DailyPanchang> = combine(
@@ -231,25 +178,8 @@ class PanchangViewModel(
     )
 
     init {
-        if (isSignedIn && repository != null) {
-            viewModelScope.launch {
-                repository.ensureDefaultPreferences(initialDisplayName)
-            }
-        }
         viewModelScope.launch {
             activePrefs.collect { prefs ->
-                val rashi = Rashi.fromCode(prefs.selectedRashi)
-                val city = CityLocation.findByName(prefs.selectedCity)
-                if (isSignedIn) {
-                    localPrefs.cacheNotificationSettings(
-                        enabled = prefs.dailyNotificationsEnabled,
-                        hour = prefs.notificationHour.toInt(),
-                        minute = prefs.notificationMinute.toInt(),
-                        rashi = rashi,
-                        city = city
-                    )
-                    localPrefs.setAutoUpdateEnabled(prefs.autoUpdateCheckEnabled)
-                }
                 NotificationHelper.scheduleDailyReminder(
                     context = appContext,
                     enabled = prefs.dailyNotificationsEnabled,
@@ -288,14 +218,7 @@ class PanchangViewModel(
         _selectedRashifalRashi.value = rashi
         viewModelScope.launch {
             localPrefs.setLocalRashi(rashi)
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.updatePreferences(uid, selectedRashi = rashi)
-                    .onSuccess { _messages.tryEmit("Default Rashi synced: ${rashi.sanskritName}") }
-                    .onFailure { _messages.tryEmit("Saved locally. Cloud sync unavailable.") }
-            } else {
-                _messages.tryEmit("Default Rashi saved: ${rashi.sanskritName}")
-            }
+            _messages.tryEmit("Default Rashi saved: ${rashi.sanskritName}")
         }
     }
 
@@ -303,14 +226,7 @@ class PanchangViewModel(
         viewModelScope.launch {
             localPrefs.setLocalCity(city)
             PanchangWidgetProvider.refreshAll(appContext)
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.updatePreferences(uid, selectedCity = city)
-                    .onSuccess { _messages.tryEmit("Location updated to ${city.name}") }
-                    .onFailure { _messages.tryEmit("Updated locally to ${city.name}.") }
-            } else {
-                _messages.tryEmit("Location updated to ${city.name}")
-            }
+            _messages.tryEmit("Location updated to ${city.name}")
         }
     }
 
@@ -511,14 +427,7 @@ class PanchangViewModel(
     fun updateCalendarSystem(system: CalendarSystem) {
         viewModelScope.launch {
             localPrefs.setLocalCalendarSystem(system)
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.updatePreferences(uid, calendarSystem = system)
-                    .onSuccess { _messages.tryEmit("Calendar system: ${system.label}") }
-                    .onFailure { _messages.tryEmit("Saved locally: ${system.label}") }
-            } else {
-                _messages.tryEmit("Calendar system: ${system.label}")
-            }
+            _messages.tryEmit("Calendar system: ${system.label}")
         }
     }
 
@@ -526,15 +435,6 @@ class PanchangViewModel(
         viewModelScope.launch {
             localPrefs.setLocalNotificationSettings(enabled, hour, minute)
             NotificationHelper.scheduleDailyReminder(appContext, enabled, hour, minute)
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.updatePreferences(
-                    userId = uid,
-                    dailyNotificationsEnabled = enabled,
-                    notificationHour = hour,
-                    notificationMinute = minute
-                )
-            }
             _messages.tryEmit(
                 if (enabled) "Daily Rashifal alert set for %02d:%02d".format(hour, minute)
                 else "Daily Rashifal alerts paused"
@@ -555,10 +455,6 @@ class PanchangViewModel(
     fun setAutoUpdateEnabled(enabled: Boolean) {
         viewModelScope.launch {
             localPrefs.setAutoUpdateEnabled(enabled)
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.updatePreferences(uid, autoUpdateCheckEnabled = enabled)
-            }
         }
     }
 
@@ -619,96 +515,43 @@ class PanchangViewModel(
         reminderEnabled: Boolean
     ) {
         viewModelScope.launch {
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.saveMuhurat(
-                    userId = uid,
-                    dateIso = dateIso,
-                    title = title,
-                    category = category,
-                    timingWindow = timingWindow,
-                    tithiName = tithiName,
-                    nakshatraName = nakshatraName,
-                    note = note,
-                    reminderEnabled = reminderEnabled
-                ).onSuccess {
-                    _messages.tryEmit("Saved \"$title\" to cloud Panchang")
-                }.onFailure {
-                    _messages.tryEmit(it.message ?: "Failed to save muhurat")
-                }
-            } else {
-                localPrefs.saveLocalMuhurat(
-                    dateIso = dateIso,
-                    title = title,
-                    category = category,
-                    timingWindow = timingWindow,
-                    tithiName = tithiName,
-                    nakshatraName = nakshatraName,
-                    note = note,
-                    reminderEnabled = reminderEnabled
-                )
-                _messages.tryEmit("Saved \"$title\" on this device")
-            }
+            localPrefs.saveLocalMuhurat(
+                dateIso = dateIso,
+                title = title,
+                category = category,
+                timingWindow = timingWindow,
+                tithiName = tithiName,
+                nakshatraName = nakshatraName,
+                note = note,
+                reminderEnabled = reminderEnabled
+            )
+            _messages.tryEmit("Saved \"$title\" on this device")
         }
     }
 
     fun deleteMuhurat(muhuratId: String) {
         viewModelScope.launch {
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.deleteMuhurat(uid, muhuratId)
-                    .onSuccess { _messages.tryEmit("Bookmark removed") }
-                    .onFailure { _messages.tryEmit("Failed to remove bookmark") }
-            } else {
-                localPrefs.deleteLocalMuhurat(muhuratId)
-                _messages.tryEmit("Bookmark removed")
-            }
+            localPrefs.deleteLocalMuhurat(muhuratId)
+            _messages.tryEmit("Bookmark removed")
         }
     }
 
     fun addVratEntry(dateIso: String, title: String, sankalpa: String) {
         viewModelScope.launch {
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.addVratEntry(uid, dateIso, title, sankalpa)
-                    .onSuccess { _messages.tryEmit("Sankalpa synced") }
-                    .onFailure { _messages.tryEmit(it.message ?: "Could not save Sankalpa") }
-            } else {
-                localPrefs.addLocalVratEntry(dateIso, title, sankalpa)
-                _messages.tryEmit("Sankalpa saved on this device")
-            }
+            localPrefs.addLocalVratEntry(dateIso, title, sankalpa)
+            _messages.tryEmit("Sankalpa saved on this device")
         }
     }
 
     fun toggleVratEntry(entryId: String, completed: Boolean) {
         viewModelScope.launch {
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.toggleVratCompleted(uid, entryId, completed)
-            } else {
-                localPrefs.toggleLocalVratCompleted(entryId, completed)
-            }
+            localPrefs.toggleLocalVratCompleted(entryId, completed)
         }
     }
 
     fun deleteVratEntry(entryId: String) {
         viewModelScope.launch {
-            val uid = currentUserId
-            if (isSignedIn && repository != null && uid != null) {
-                repository.deleteVratEntry(uid, entryId)
-            } else {
-                localPrefs.deleteLocalVratEntry(entryId)
-            }
-        }
-    }
-
-    suspend fun deleteAllCloudData(): Result<Unit> {
-        NotificationHelper.scheduleDailyReminder(appContext, false, 7, 0)
-        val uid = currentUserId
-        return if (isSignedIn && repository != null && uid != null) {
-            repository.deleteAllUserData(uid)
-        } else {
-            Result.success(Unit)
+            localPrefs.deleteLocalVratEntry(entryId)
         }
     }
 

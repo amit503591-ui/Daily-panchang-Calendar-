@@ -77,14 +77,19 @@ jobs:
             echo "signing_mode=ephemeral_key" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Ensure google-services.json present for CI build
-        env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+      - name: Ensure debug.keystore for CI build
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
-          elif [ ! -f app/google-services.json ]; then
-            echo "::warning::app/google-services.json is missing; ensure it is committed or supplied via GOOGLE_SERVICES_JSON_BASE64 secret for Google Sign-In/Firestore."
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair \
+              -keystore debug.keystore \
+              -storetype JKS \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
       - name: Ensure executable gradlew

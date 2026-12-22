@@ -36,10 +36,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,14 +46,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.auth.onGoogleSignInClicked
-import com.example.auth.signOutSafely
 import com.example.data.model.AppLanguage
 import com.example.data.model.CityLocation
 import com.example.data.model.MuhuratCategory
@@ -63,7 +58,6 @@ import com.example.data.model.Rashi
 import com.example.data.model.SacredTemple
 import com.example.data.model.copy
 import com.example.data.repository.LocalPrefsStore
-import com.example.data.repository.PanchangFirestoreRepository
 import com.example.data.repository.UpdateChecker
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.AdsterraRuntimeState
@@ -93,10 +87,6 @@ import com.example.ui.theme.SuryaPanchangTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.PanchangViewModel
 import com.example.ui.viewmodel.UiState
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -146,47 +136,27 @@ private fun SuryaPanchangApp(
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectColorTheme: (AppColorTheme) -> Unit
 ) {
-    var currentUser by remember {
-        mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull())
-    }
     var currentTab by remember { mutableStateOf(AppTab.TODAY) }
     var activeExploreDest by remember { mutableStateOf<ExploreDestination?>(null) }
     var selectedTemple by remember { mutableStateOf<SacredTemple?>(null) }
 
-    DisposableEffect(Unit) {
-        val auth = runCatching { Firebase.auth }.getOrNull()
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
-        }
-        auth?.addAuthStateListener(listener)
-        onDispose { auth?.removeAuthStateListener(listener) }
-    }
-
-    val user = currentUser
-    key(user?.uid ?: "guest") {
-        PanchangShell(
-            currentUserId = user?.uid,
-            displayName = user?.displayName.orEmpty(),
-            currentTab = currentTab,
-            activeExploreDest = activeExploreDest,
-            selectedTemple = selectedTemple,
-            onChangeTab = { currentTab = it },
-            onSetExploreDest = { activeExploreDest = it },
-            onSelectTemple = { selectedTemple = it },
-            themeMode = themeMode,
-            colorTheme = colorTheme,
-            onSelectThemeMode = onSelectThemeMode,
-            onSelectColorTheme = onSelectColorTheme,
-            onAuthChanged = { currentUser = runCatching { Firebase.auth.currentUser }.getOrNull() }
-        )
-    }
+    PanchangShell(
+        currentTab = currentTab,
+        activeExploreDest = activeExploreDest,
+        selectedTemple = selectedTemple,
+        onChangeTab = { currentTab = it },
+        onSetExploreDest = { activeExploreDest = it },
+        onSelectTemple = { selectedTemple = it },
+        themeMode = themeMode,
+        colorTheme = colorTheme,
+        onSelectThemeMode = onSelectThemeMode,
+        onSelectColorTheme = onSelectColorTheme
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PanchangShell(
-    currentUserId: String?,
-    displayName: String,
     currentTab: AppTab,
     activeExploreDest: ExploreDestination?,
     selectedTemple: SacredTemple?,
@@ -196,37 +166,21 @@ private fun PanchangShell(
     themeMode: ThemeMode,
     colorTheme: AppColorTheme,
     onSelectThemeMode: (ThemeMode) -> Unit,
-    onSelectColorTheme: (AppColorTheme) -> Unit,
-    onAuthChanged: () -> Unit
+    onSelectColorTheme: (AppColorTheme) -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val credentialManager = remember { CredentialManager.create(context) }
 
-    val vmKey = currentUserId ?: "guest"
     val vm: PanchangViewModel = viewModel(
-        key = vmKey,
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val repo = if (!currentUserId.isNullOrBlank()) {
-                    runCatching {
-                        val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                        PanchangFirestoreRepository(db)
-                    }.getOrNull()
-                } else {
-                    null
-                }
                 PanchangViewModel(
-                    repository = repo,
                     localPrefs = LocalPrefsStore(app),
                     updateChecker = UpdateChecker(app),
-                    appContext = app,
-                    currentUserId = currentUserId,
-                    initialDisplayName = displayName
+                    appContext = app
                 )
             }
         }
@@ -509,8 +463,6 @@ private fun PanchangShell(
 
                     AppTab.SETTINGS -> SettingsScreen(
                         prefs = prefs,
-                        isSignedIn = vm.isSignedIn,
-                        userDisplayName = displayName.ifBlank { prefs.displayName },
                         themeMode = themeMode,
                         colorTheme = colorTheme,
                         githubRepoSlug = githubRepoSlug,
@@ -535,50 +487,7 @@ private fun PanchangShell(
                         onToggleAutoUpdate = vm::setAutoUpdateEnabled,
                         onSaveGithubRepo = vm::saveGithubRepoSlug,
                         onManualUpdateCheck = vm::checkForUpdatesManually,
-                        onOpenReleasesPage = { vm.openLatestReleasesPage(context) },
-                        onSignInClick = { onSuccess, onError, onCancelled ->
-                            onGoogleSignInClicked(
-                                context = context,
-                                credentialManager = credentialManager,
-                                scope = scope,
-                                onAuthSuccess = {
-                                    onSuccess()
-                                    onAuthChanged()
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Signed in. Cloud sync enabled.")
-                                    }
-                                },
-                                onAuthError = onError,
-                                onAuthCancelled = onCancelled
-                            )
-                        },
-                        onSignOut = {
-                            signOutSafely(
-                                credentialManager = credentialManager,
-                                scope = scope,
-                                onSignOutComplete = {
-                                    onAuthChanged()
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Signed out. Continuing offline on device.")
-                                    }
-                                }
-                            )
-                        },
-                        onDeleteAccount = {
-                            scope.launch {
-                                vm.deleteAllCloudData()
-                                signOutSafely(
-                                    credentialManager = credentialManager,
-                                    scope = scope,
-                                    onSignOutComplete = {
-                                        onAuthChanged()
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Cloud data deleted and signed out.")
-                                        }
-                                    }
-                                )
-                            }
-                        }
+                        onOpenReleasesPage = { vm.openLatestReleasesPage(context) }
                     )
                 }
             }

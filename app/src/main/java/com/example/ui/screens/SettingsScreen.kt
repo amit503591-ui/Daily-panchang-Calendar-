@@ -28,14 +28,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cookie
-import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.History
@@ -50,9 +47,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +56,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,15 +70,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import com.example.BuildConfig
-import com.example.R
 import com.example.data.calc.VedicExtrasCalculator
 import com.example.data.location.LocationHelper
 import com.example.data.model.AppLanguage
@@ -104,8 +92,6 @@ import com.example.ui.theme.ThemeMode
 @Composable
 fun SettingsScreen(
     prefs: UserPreferences,
-    isSignedIn: Boolean,
-    userDisplayName: String,
     themeMode: ThemeMode,
     colorTheme: AppColorTheme,
     githubRepoSlug: String,
@@ -119,9 +105,6 @@ fun SettingsScreen(
     onSaveGithubRepo: (String) -> Unit,
     onManualUpdateCheck: () -> Unit,
     onOpenReleasesPage: () -> Unit = {},
-    onSignInClick: (onSuccess: () -> Unit, onError: (String) -> Unit, onCancelled: () -> Unit) -> Unit,
-    onSignOut: () -> Unit,
-    onDeleteAccount: () -> Unit,
     language: AppLanguage = AppLanguage.ENGLISH,
     adsEnabled: Boolean = true,
     birthNakshatraIndex: Int = 0,
@@ -137,9 +120,6 @@ fun SettingsScreen(
     val isHi = language == AppLanguage.HINDI || language == AppLanguage.SANSKRIT || language == AppLanguage.MARATHI
     var showCityPicker by remember { mutableStateOf(false) }
     var activeLegalDoc by remember { mutableStateOf<LegalDocType?>(null) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    var isSigningIn by remember { mutableStateOf(false) }
-    var signInError by remember { mutableStateOf<String?>(null) }
     var repoDraft by remember(githubRepoSlug) { mutableStateOf(githubRepoSlug) }
 
     LaunchedEffect(githubRepoSlug) {
@@ -174,186 +154,6 @@ fun SettingsScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Account & Optional Cloud Sync Card
-        item {
-            if (isSignedIn) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountCircle,
-                                contentDescription = "Google account",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = userDisplayName.ifBlank { "Google Account" },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Cloud sync active • Isolated profile",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
-                        }
-                    }
-                }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_guest_account_card")
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(88.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_sanctuary_welcome),
-                                contentDescription = "Sacred brass diya banner",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(
-                                                Color(0xCC2B140C),
-                                                Color(0x882B140C)
-                                            )
-                                        )
-                                    )
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.2f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AccountCircle,
-                                        contentDescription = "Guest mode",
-                                        tint = Color(0xFFFFF4DC),
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = "Using Without Sign-In",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFFFF8EC)
-                                    )
-                                    Text(
-                                        text = "Optional Google Sign-In for cloud sync",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFF6D99A)
-                                    )
-                                }
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "All Panchang, Temple, Muhurat, and Rashifal features work offline on this device. Sign in anytime to back up bookmarks and vrat logs across devices.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            if (!signInError.isNullOrBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = signInError.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
-                            }
-
-                            Button(
-                                onClick = {
-                                    signInError = null
-                                    isSigningIn = true
-                                    onSignInClick(
-                                        { isSigningIn = false },
-                                        { msg ->
-                                            isSigningIn = false
-                                            signInError = msg
-                                        },
-                                        { isSigningIn = false }
-                                    )
-                                },
-                                enabled = !isSigningIn,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("google_sign_in_button")
-                            ) {
-                                if (isSigningIn) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AccountCircle,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Sign in with Google")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Appearance & Multi-Color Themes (Light mode default!)
         item {
             SectionHeader(
@@ -975,38 +775,13 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                     }
 
-                    if (isSignedIn) {
-                        OutlinedButton(
-                            onClick = onSignOut,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("sign_out_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(s.signOutLabel)
-                        }
-
-                        TextButton(
-                            onClick = { showDeleteConfirm = true },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("delete_account_button")
-                        ) {
-                            Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(s.deleteAccountLabel)
-                        }
-                    } else {
-                        Text(
-                            text = if (isHi) "साइन-इन अनिवार्य नहीं है। आपकी सभी पसंद व डेटा आपके डिवाइस पर सुरक्षित रहते हैं।"
-                            else "No sign-in required. Preferences, saved muhurats, and vrat notes stay private on your device until you choose to sign in with Google above.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
+                    Text(
+                        text = if (isHi) "कोई साइन-इन आवश्यक नहीं है। आपकी सभी पसंद, सहेजे गए मुहूर्त और व्रत नोट्स पूरी तरह निजी रूप से केवल आपके डिवाइस पर सहेजे जाते हैं।"
+                        else "No account or sign-in required. All preferences, saved muhurats, and vrat notes stay strictly private on your device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
             }
         }
@@ -1024,32 +799,6 @@ fun SettingsScreen(
 
     activeLegalDoc?.let { doc ->
         LegalDocumentDialog(docType = doc, onDismiss = { activeLegalDoc = null })
-    }
-
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Account & Data?", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Text(
-                    "This permanently removes your saved muhurats, vrat logs, preferences, and signs out your account."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDeleteAccount()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Delete Permanently")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
-            }
-        )
     }
 }
 

@@ -209,20 +209,20 @@ fun WhatsNewChangelogDialog(
 
 private val PRIVACY_SECTIONS_EN = listOf(
     "1. Information We Store" to "Surya Panchang stores your city, language, theme, Rashi, birth Nakshatra, bookmarked muhurats, vrat diary, jaap count, and reminder preferences locally on your device using Android DataStore.",
-    "2. Optional Cloud Sync" to "Signing in with Google is entirely optional. If enabled, your preferences and saved bookmarks are stored privately inside your per-user Firebase Firestore profile. No contacts, SMS, call logs, or media files are ever accessed.",
+    "2. No Account or Cloud Sync" to "Surya Panchang does not require or offer Google Sign-In or any cloud account. All personal preferences, saved bookmarks, and vrat notes stay strictly on your device. No contacts, SMS, call logs, or media files are ever accessed.",
     "3. Location & Notifications" to "Coarse location (ACCESS_COARSE_LOCATION) is requested only when you tap GPS Detect to pick the nearest Vedic city for sunrise/sunset math. Precise background location is never used. Notifications require explicit Android 13+ permission.",
     "4. Sponsored Banners & Consent (GDPR / CCPA)" to "When ads are enabled and consented, clearly labeled 320×50 HTTPS banners are served via Adsterra inside a sandboxed WebView without JavaScript bridges or local file access. You may withdraw consent or disable all ads anytime in Settings → Ads & Consent.",
     "5. External Links & Video Streams" to "Official temple YouTube Live Darshan embeds use privacy-enhanced youtube-nocookie.com URLs loaded only after you tap Play. Release updates open GitHub over HTTPS in your system browser (no REQUEST_INSTALL_PACKAGES).",
-    "6. Data Retention & Deletion" to "You can delete all synced cloud records and sign out anytime from Settings → Delete Account & Synced Data, or clear local data via Android app settings. Effective date: 2026."
+    "6. Data Retention & Deletion" to "All app data is stored solely on your device. You can erase everything anytime by clearing app storage in Android Settings or uninstalling the app. Effective date: 2026."
 )
 
 private val PRIVACY_SECTIONS_HI = listOf(
     "1. एकत्र की जाने वाली जानकारी" to "सूर्य पंचांग आपका शहर, भाषा, थीम, राशि, जन्म नक्षत्र, सहेजे गए मुहूर्त, व्रत डायरी, जप गणना और रिमाइंडर सेटिंग्स स्थानीय रूप से आपके डिवाइस में (Android DataStore) सहेजता है।",
-    "2. वैकल्पिक क्लाउड सिंक" to "Google साइन-इन पूरी तरह वैकल्पिक है। साइन-इन करने पर आपका डेटा निजी Firebase Firestore प्रोफ़ाइल में सुरक्षित रहता है। हम संपर्क, SMS या फ़ोटो कभी नहीं पढ़ते।",
+    "2. कोई खाता या क्लाउड सिंक नहीं" to "सूर्य पंचांग में Google साइन-इन या किसी खाते की आवश्यकता नहीं है। आपका संपूर्ण डेटा केवल आपके डिवाइस पर निजी रूप से सुरक्षित रहता है। हम संपर्क, SMS या फ़ोटो कभी नहीं पढ़ते।",
     "3. स्थान एवं सूचनाएं" to "सामान्य स्थान (Coarse Location) केवल आपके द्वारा GPS बटन दबाने पर सूर्योदय/सूर्यास्त गणना हेतु मांगा जाता है। बैकग्राउंड या सटीक GPS उपयोग नहीं होता।",
     "4. विज्ञापन एवं GDPR/कुकी सहमति" to "आपकी सहमति पर Adsterra के सुरक्षित 320×50 बैनर सैंडबॉक्स्ड HTTPS WebView में दिखाए जाते हैं। आप सेटिंग्स → विज्ञापन एवं सहमति में किसी भी समय विज्ञापन बंद कर सकते हैं।",
     "5. बाहरी लिंक एवं YouTube लाइव" to "लाइव दर्शन केवल आपके क्लिक करने पर youtube-nocookie.com से लोड होता है। ऐप अपडेट ब्राउज़र में GitHub से खुलते हैं।",
-    "6. डेटा हटाना" to "आप सेटिंग्स से कभी भी अपना संपूर्ण क्लाउड डेटा और खाता स्थायी रूप से हटा सकते हैं।"
+    "6. डेटा हटाना" to "आप Android सेटिंग्स से ऐप का स्टोरेज साफ़ करके या ऐप अनइंस्टॉल करके कभी भी सारा स्थानीय डेटा हटा सकते हैं।"
 )
 
 private val TERMS_SECTIONS_EN = listOf(
@@ -245,7 +245,6 @@ private val OSS_SECTIONS_EN = listOf(
     "AndroidX & Jetpack Compose (Apache 2.0)" to "Copyright © Google LLC. Core UI toolkit, Material 3 components, DataStore, Lifecycle, and AppCompat libraries licensed under the Apache License, Version 2.0.",
     "Kotlin & kotlinx.coroutines (Apache 2.0)" to "Copyright © JetBrains s.r.o. Programming language runtime and asynchronous coroutine libraries licensed under Apache 2.0.",
     "OkHttp (Apache 2.0)" to "Copyright © Square, Inc. HTTPS client used exclusively for GitHub Releases update and changelog checks.",
-    "Firebase Android SDK & Play Services" to "Copyright © Google LLC. Optional Google Sign-In via Credential Manager and per-user Cloud Firestore sync.",
     "Open Source License Notice" to "Full Apache 2.0 license text is available at https://www.apache.org/licenses/LICENSE-2.0. Temple descriptions are original summaries compiled for pilgrim reference."
 )
 
@@ -254,6 +253,5 @@ private val OSS_SECTIONS_HI = listOf(
     "AndroidX एवं Jetpack Compose (Apache 2.0)" to "Copyright © Google LLC — UI, Material 3, DataStore एवं Lifecycle पुस्तकालय Apache 2.0 लाइसेंस के अंतर्गत।",
     "Kotlin एवं Coroutines (Apache 2.0)" to "Copyright © JetBrains s.r.o. — Apache 2.0 लाइसेंस।",
     "OkHttp (Apache 2.0)" to "Copyright © Square, Inc. — सुरक्षित HTTPS अपडेट जांच हेतु।",
-    "Firebase Android SDK" to "वैकल्पिक Google साइन-इन और निजी Firestore सिंक हेतु।",
     "लाइसेंस सूचना" to "पूर्ण Apache 2.0 लाइसेंस https://www.apache.org/licenses/LICENSE-2.0 पर उपलब्ध है।"
 )

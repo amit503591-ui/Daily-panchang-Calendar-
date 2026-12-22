@@ -772,7 +772,7 @@ fun TodayPanchangScreen(
         item {
             SectionHeader(
                 title = s.vratTrackerTitle,
-                subtitle = if (isHi) "आपका व्यक्तिगत उपवास और दैनिक संकल्प लॉग" else "Cloud-synced personal fasting & daily intentions",
+                subtitle = if (isHi) "आपका व्यक्तिगत उपवास और दैनिक संकल्प लॉग" else "Personal fasting & daily intentions saved on this device",
                 trailing = {
                     TextButton(
                         onClick = { showAddVratDialog = true },

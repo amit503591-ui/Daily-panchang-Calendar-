@@ -198,11 +198,11 @@ fun MuhuratScreen(
         // Adsterra Banner #2
         item { AdsterraBanner(placementTag = "muhurat_lower") }
 
-        // Saved Cloud Bookmarks
+        // Saved Local Bookmarks
         item {
             SectionHeader(
                 title = s.savedBookmarksTitle,
-                subtitle = if (isHi) "आपके डिवाइस में सुरक्षित सहेजे गए मुहूर्त" else "Synced securely across your devices"
+                subtitle = if (isHi) "आपके डिवाइस में सुरक्षित सहेजे गए मुहूर्त" else "Saved privately on this device"
             )
         }
         if (savedMuhurats.isEmpty()) {
