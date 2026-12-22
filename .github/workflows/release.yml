@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
@@ -23,7 +27,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -42,43 +46,98 @@ jobs:
         with:
           cache-provider: basic
 
-      - name: Prepare Signing Keystore (Secrets or Ephemeral Fallback)
+      - name: Prepare or Auto-Generate & Store Signing Keystore
         id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GH_TOKEN: ${{ secrets.SECRETS_PAT }}
+          REPO_SLUG: ${{ github.repository }}
         run: |
-          KEYSTORE_FILE="${{ runner.temp }}/my-upload-key.jks"
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "Using repository signing keystore secrets."
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          set -euo pipefail
+          umask 077
+
+          KEYSTORE_FILE="${RUNNER_TEMP}/my-upload-key.jks"
+          KEYSTORE_B64_FILE="${RUNNER_TEMP}/my-upload-key.b64"
+          rm -f "$KEYSTORE_FILE" "$KEYSTORE_B64_FILE"
+
+          HAS_KS=0; HAS_SP=0; HAS_KP=0
+          [ -n "${KEYSTORE_BASE64}" ] && HAS_KS=1
+          [ -n "${STORE_PASSWORD}" ] && HAS_SP=1
+          [ -n "${KEY_PASSWORD}" ] && HAS_KP=1
+          COUNT=$((HAS_KS + HAS_SP + HAS_KP))
+
+          if [ "$COUNT" -eq 3 ]; then
+            echo "Using persistent repository signing keystore secrets."
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+            chmod 600 "$KEYSTORE_FILE"
+
+            if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass:env STORE_PASSWORD -alias upload > /dev/null 2>&1; then
+              echo "::error::Failed to open KEYSTORE_BASE64 with STORE_PASSWORD and alias 'upload'. Verify your repository secrets."
+              exit 1
+            fi
+
             echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "signing_mode=persistent_secret" >> "$GITHUB_OUTPUT"
+
+          elif [ "$COUNT" -gt 0 ]; then
+            echo "::error::Incomplete signing secrets detected (expected all three: KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD). Fix or remove the partial secrets before retrying."
+            exit 1
+
           else
-            echo "::notice::No signing secrets found. Generating an ephemeral release keystore so the signed APK build succeeds."
-            EPHEMERAL_PASS="$(openssl rand -hex 24)"
+            echo "No signing secrets found. Auto-generating a new 2048-bit RSA release keystore..."
+            GEN_PASS="$(openssl rand -hex 24)"
+            echo "::add-mask::${GEN_PASS}"
+            export STORE_PASSWORD="$GEN_PASS"
+            export KEY_PASSWORD="$GEN_PASS"
+
             keytool -genkeypair \
-              -v \
               -keystore "$KEYSTORE_FILE" \
-              -storetype JKS \
+              -storetype PKCS12 \
               -alias upload \
               -keyalg RSA \
               -keysize 2048 \
-              -validity 3650 \
-              -storepass "$EPHEMERAL_PASS" \
-              -keypass "$EPHEMERAL_PASS" \
-              -dname "CN=Surya Panchang CI, OU=Mobile, O=Surya Panchang, L=Varanasi, ST=UP, C=IN"
+              -validity 10000 \
+              -storepass:env STORE_PASSWORD \
+              -keypass:env KEY_PASSWORD \
+              -dname "CN=Surya Panchang, OU=Mobile, O=Surya Panchang, L=Varanasi, ST=UP, C=IN"
+
+            chmod 600 "$KEYSTORE_FILE"
+            base64 -w 0 "$KEYSTORE_FILE" > "$KEYSTORE_B64_FILE"
+            chmod 600 "$KEYSTORE_B64_FILE"
+
+            if [ -n "${GH_TOKEN}" ]; then
+              echo "SECRETS_PAT detected. Storing generated signing secrets in GitHub repository secrets..."
+              if gh secret set KEYSTORE_BASE64 --repo "$REPO_SLUG" < "$KEYSTORE_B64_FILE" \
+                && printf '%s' "$GEN_PASS" | gh secret set STORE_PASSWORD --repo "$REPO_SLUG" \
+                && printf '%s' "$GEN_PASS" | gh secret set KEY_PASSWORD --repo "$REPO_SLUG"; then
+                echo "::notice::Generated and automatically saved KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD to GitHub repository secrets. Future releases will reuse this key."
+                echo "signing_mode=auto_generated_and_stored" >> "$GITHUB_OUTPUT"
+              else
+                echo "::warning::Could not write secrets using SECRETS_PAT (ensure it is a valid fine-grained PAT with 'Secrets: Read and write' permission on this repo). Signing this build with the generated ephemeral key."
+                echo "signing_mode=ephemeral_key" >> "$GITHUB_OUTPUT"
+              fi
+            else
+              echo "::warning::Add a repository secret named SECRETS_PAT (fine-grained token with 'Secrets: Read and write' on this repo) so GitHub Actions can permanently store auto-generated signing keys automatically. Signing this build with an ephemeral key."
+              echo "signing_mode=ephemeral_key" >> "$GITHUB_OUTPUT"
+            fi
+
+            rm -f "$KEYSTORE_B64_FILE"
             echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
-            echo "signing_mode=ephemeral_key" >> "$GITHUB_OUTPUT"
+            echo "STORE_PASSWORD=$GEN_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$GEN_PASS" >> "$GITHUB_ENV"
           fi
+
+          # Print only the public certificate fingerprints (safe for logs)
+          keytool -list -v -keystore "$KEYSTORE_FILE" -storepass:env STORE_PASSWORD -alias upload \
+            | grep -E "Alias name:|Valid from:|SHA1:|SHA256:"
 
       - name: Ensure debug.keystore for CI build
         run: |
+          set -euo pipefail
           if [ ! -f debug.keystore ]; then
             keytool -genkeypair \
               -keystore debug.keystore \
@@ -100,16 +159,27 @@ jobs:
 
       - name: Resolve Release Tag & Monotonic Version Code
         id: version
+        env:
+          INPUT_TAG: ${{ github.event.inputs.release_tag }}
+          REF_NAME: ${{ github.ref }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          if [ -n "${{ github.event.inputs.release_tag }}" ]; then
-            TAG="${{ github.event.inputs.release_tag }}"
-          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
+          set -euo pipefail
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [[ "$REF_NAME" == refs/tags/v* ]]; then
+            TAG="${REF_NAME#refs/tags/}"
           else
-            TAG="v1.0.${{ github.run_number }}"
+            TAG="v1.0.${RUN_NUMBER}"
           fi
+
+          if ! [[ "$TAG" =~ ^v?[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid release tag format: $TAG"
+            exit 1
+          fi
+
           CLEAN_VER="${TAG#v}"
-          VER_CODE=$((1 + ${{ github.run_number }}))
+          VER_CODE=$((1 + RUN_NUMBER))
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "APP_VERSION_NAME=$CLEAN_VER" >> "$GITHUB_ENV"
           echo "APP_VERSION_CODE=$VER_CODE" >> "$GITHUB_ENV"
@@ -118,19 +188,29 @@ jobs:
       - name: Build Signed Release APK & Play Store AAB
         run: ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
 
-      - name: Verify APK signature (v2/v3 scheme)
+      - name: Verify APK Signature (v2/v3) & AAB Presence
         run: |
-          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          set -euo pipefail
+          APK_PATH="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          AAB_PATH="$(find app/build/outputs/bundle/release -name '*.aab' | head -n 1)"
+
           if [ -z "$APK_PATH" ]; then
             echo "::error::No release APK found!"
             exit 1
           fi
+          if [ -z "$AAB_PATH" ]; then
+            echo "::error::No release AAB found!"
+            exit 1
+          fi
+
           echo "Signed APK built at: $APK_PATH"
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          echo "Signed AAB built at: $AAB_PATH"
+
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name 'apksigner' | sort -V | tail -n 1 || true)"
           if [ -n "$APKSIGNER" ]; then
             "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
           else
-            jarsigner -verify "$APK_PATH" || true
+            jarsigner -verify "$APK_PATH"
           fi
 
       - name: Upload Build Artifacts
@@ -151,9 +231,14 @@ jobs:
             - **Signing Mode**: `${{ steps.keystore.outputs.signing_mode }}`
             - **Includes**: Signed Release APK & Google Play App Bundle (`.aab`)
             - **Play Compliance**: No `REQUEST_INSTALL_PACKAGES` permission; updates open safely via HTTPS in the browser.
-            - *Tip*: Configure `KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` repository secrets for persistent upgrade signatures.
+            - *Auto-Key Storage*: Add a `SECRETS_PAT` repository secret (`Secrets: Read and write`) once to have GitHub Actions automatically generate and permanently save signing secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`).
           files: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
           fail_on_unmatched_files: true
           generate_release_notes: true
+
+      - name: Clean Up Temporary Keystore Files
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/my-upload-key.jks" "${RUNNER_TEMP}/my-upload-key.b64"

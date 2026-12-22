@@ -1,0 +1,89 @@
+name: Generate & Store APK Signing Keys
+
+on:
+  workflow_dispatch:
+    inputs:
+      force_rotate:
+        description: "Overwrite existing KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD secrets?"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: setup-signing-key
+  cancel-in-progress: false
+
+jobs:
+  generate-and-store:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Generate & Store Release Keystore in GitHub Secrets
+        env:
+          EXISTING_KS: ${{ secrets.KEYSTORE_BASE64 }}
+          EXISTING_SP: ${{ secrets.STORE_PASSWORD }}
+          EXISTING_KP: ${{ secrets.KEY_PASSWORD }}
+          GH_TOKEN: ${{ secrets.SECRETS_PAT }}
+          REPO_SLUG: ${{ github.repository }}
+          FORCE_ROTATE: ${{ github.event.inputs.force_rotate }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Missing SECRETS_PAT repository secret. Create a fine-grained GitHub token with 'Secrets: Read and write' on this repository and save it as secret SECRETS_PAT, then re-run this workflow."
+            exit 1
+          fi
+
+          if [ "$FORCE_ROTATE" != "true" ] && [ -n "${EXISTING_KS}" ] && [ -n "${EXISTING_SP}" ] && [ -n "${EXISTING_KP}" ]; then
+            echo "::notice::Signing secrets already exist. Re-run with force_rotate=true only if you intentionally want a brand-new signing key."
+            exit 0
+          fi
+
+          KEYSTORE_FILE="${RUNNER_TEMP}/my-upload-key.jks"
+          KEYSTORE_B64_FILE="${RUNNER_TEMP}/my-upload-key.b64"
+          rm -f "$KEYSTORE_FILE" "$KEYSTORE_B64_FILE"
+
+          GEN_PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::${GEN_PASS}"
+          export GEN_STORE_PASS="$GEN_PASS"
+
+          keytool -genkeypair \
+            -keystore "$KEYSTORE_FILE" \
+            -storetype PKCS12 \
+            -alias upload \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass:env GEN_STORE_PASS \
+            -keypass:env GEN_STORE_PASS \
+            -dname "CN=Surya Panchang, OU=Mobile, O=Surya Panchang, L=Varanasi, ST=UP, C=IN"
+
+          chmod 600 "$KEYSTORE_FILE"
+
+          # Verify generated keystore before saving
+          keytool -list -v -keystore "$KEYSTORE_FILE" -storepass:env GEN_STORE_PASS -alias upload \
+            | grep -E "Alias name:|Valid from:|SHA1:|SHA256:"
+
+          base64 -w 0 "$KEYSTORE_FILE" > "$KEYSTORE_B64_FILE"
+          chmod 600 "$KEYSTORE_B64_FILE"
+
+          gh secret set KEYSTORE_BASE64 --repo "$REPO_SLUG" < "$KEYSTORE_B64_FILE"
+          printf '%s' "$GEN_PASS" | gh secret set STORE_PASSWORD --repo "$REPO_SLUG"
+          printf '%s' "$GEN_PASS" | gh secret set KEY_PASSWORD --repo "$REPO_SLUG"
+
+          echo "::notice::Successfully generated and stored KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD in GitHub repository secrets."
+
+      - name: Clean Up Temporary Keystore Files
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/my-upload-key.jks" "${RUNNER_TEMP}/my-upload-key.b64"
