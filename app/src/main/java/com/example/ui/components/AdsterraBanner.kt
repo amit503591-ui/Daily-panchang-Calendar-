@@ -1,7 +1,10 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
@@ -29,12 +32,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,25 +51,54 @@ private const val ADSTERRA_SCRIPT_URL = "https://bicea.org/22/$ADSTERRA_KEY"
 private const val TAG_WEBVIEW_DESTROYED = "ad_webview_destroyed"
 
 /**
- * Session-wide guard: if Chromium's renderer process dies once on a memory-constrained device
- * or emulator, pause spawning further ad WebViews for the rest of the session instead of
- * crash-looping the renderer.
+ * Coordinates WebView ad slots so at most ONE Adsterra WebView runs at a time (preventing
+ * Chromium renderer OOM/LMKD kills when scrolling lists or opening dialogs), and trips an
+ * observable circuit breaker across all mounted slots if the renderer process ever dies.
  */
 private object AdsterraRuntimeState {
-    @Volatile
-    var rendererCrashed: Boolean = false
+    var rendererCrashed by mutableStateOf(false)
+    var activeSlotId by mutableStateOf<String?>(null)
+    private val mountedSlots = mutableListOf<String>()
+
+    fun claimSlot(slotId: String, priority: Boolean) {
+        if (rendererCrashed) return
+        mountedSlots.remove(slotId)
+        if (priority) {
+            mountedSlots.add(0, slotId)
+            activeSlotId = slotId
+        } else {
+            mountedSlots.add(slotId)
+            if (activeSlotId == null) {
+                activeSlotId = slotId
+            }
+        }
+    }
+
+    fun releaseSlot(slotId: String) {
+        mountedSlots.remove(slotId)
+        if (activeSlotId == slotId) {
+            activeSlotId = mountedSlots.firstOrNull()
+        }
+    }
+}
+
+private val SafeTeardownWebViewClient = object : WebViewClient() {
+    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+        AdsterraRuntimeState.rendererCrashed = true
+        return true
+    }
 }
 
 private val ADSTERRA_HTML = """
 <!DOCTYPE html>
 <html>
 <head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=320, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <style>
     html, body {
       margin: 0;
       padding: 0;
-      width: 100%;
+      width: 320px;
       height: 50px;
       overflow: hidden;
       background: transparent;
@@ -89,16 +123,28 @@ private val ADSTERRA_HTML = """
 </html>
 """.trimIndent()
 
+private fun isNetworkAvailable(context: Context): Boolean {
+    return runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return@runCatching true
+        val network = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
+}
+
 private fun destroyWebViewSafely(view: WebView, rendererAlive: Boolean = true) {
     if (view.tag == TAG_WEBVIEW_DESTROYED) return
     view.tag = TAG_WEBVIEW_DESTROYED
     runCatching {
+        // Never fire loadUrl("about:blank") right before destroy() — that async IPC can race
+        // with teardown and trigger Chromium aw_browser_terminator renderer kill (code -1).
         if (rendererAlive) {
+            view.onPause()
             view.stopLoading()
             view.clearHistory()
-            view.loadUrl("about:blank")
         }
-        view.webViewClient = WebViewClient()
+        view.webViewClient = SafeTeardownWebViewClient
         (view.parent as? ViewGroup)?.removeView(view)
         view.removeAllViews()
         view.destroy()
@@ -107,10 +153,11 @@ private fun destroyWebViewSafely(view: WebView, rendererAlive: Boolean = true) {
 
 /**
  * Sandboxed, clearly labeled 320x50 Adsterra banner for placement between content sections.
+ * - Uses the exact Adsterra iframe script configuration
  * - No JS-to-Kotlin bridge (`addJavascriptInterface`)
  * - File/content access disabled, HTTPS-only mixed-content policy
  * - External clicks validated to `https://` scheme and launched in system browser
- * - Recovers gracefully from Chromium renderer process crashes via `onRenderProcessGone`
+ * - Limits active WebViews to one slot at a time and recovers cleanly from renderer kills
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -118,7 +165,22 @@ fun AdsterraBanner(
     placementTag: String,
     modifier: Modifier = Modifier
 ) {
-    var loadFailed by remember(placementTag) { mutableStateOf(AdsterraRuntimeState.rendererCrashed) }
+    val context = LocalContext.current
+    val isPrioritySlot = remember(placementTag) {
+        placementTag.contains("download", ignoreCase = true)
+    }
+    var loadFailed by remember(placementTag) { mutableStateOf(false) }
+    val hasNetwork = remember(placementTag) { isNetworkAvailable(context) }
+
+    DisposableEffect(placementTag) {
+        AdsterraRuntimeState.claimSlot(placementTag, priority = isPrioritySlot)
+        onDispose {
+            AdsterraRuntimeState.releaseSlot(placementTag)
+        }
+    }
+
+    val isActiveSlot = AdsterraRuntimeState.activeSlotId == placementTag
+    val canRenderWebView = !AdsterraRuntimeState.rendererCrashed && !loadFailed && hasNetwork && isActiveSlot
 
     Surface(
         modifier = modifier
@@ -170,9 +232,13 @@ fun AdsterraBanner(
                     .height(50.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (loadFailed || AdsterraRuntimeState.rendererCrashed) {
+                if (!canRenderWebView) {
                     Text(
-                        text = stringResource(R.string.ad_unavailable),
+                        text = if (loadFailed || AdsterraRuntimeState.rendererCrashed || !hasNetwork) {
+                            stringResource(R.string.ad_unavailable)
+                        } else {
+                            stringResource(R.string.ad_sponsored_label)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -189,18 +255,19 @@ fun AdsterraBanner(
                                     isVerticalScrollBarEnabled = false
                                     isHorizontalScrollBarEnabled = false
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        // Keep normal priority while visible so LMKD does not kill
-                                        // the renderer mid-render; waive only when not visible.
+                                        // Keep renderer important without waiving during Compose
+                                        // recompositions/scrolls so LMKD does not kill it (code -1).
                                         setRendererPriorityPolicy(
                                             WebView.RENDERER_PRIORITY_IMPORTANT,
-                                            true
+                                            false
                                         )
                                     }
                                     settings.apply {
                                         javaScriptEnabled = true
                                         domStorageEnabled = true
-                                        loadWithOverviewMode = true
-                                        useWideViewPort = true
+                                        // Keep backing surface strictly 320x50 instead of 980px virtual viewport.
+                                        loadWithOverviewMode = false
+                                        useWideViewPort = false
                                         cacheMode = WebSettings.LOAD_DEFAULT
                                         allowFileAccess = false
                                         allowContentAccess = false
@@ -243,9 +310,8 @@ fun AdsterraBanner(
                                             view: WebView?,
                                             detail: RenderProcessGoneDetail?
                                         ): Boolean {
-                                            // Prevent the host app process from terminating and
-                                            // avoid spawning more WebViews after a renderer crash.
                                             AdsterraRuntimeState.rendererCrashed = true
+                                            AdsterraRuntimeState.activeSlotId = null
                                             view?.let { destroyWebViewSafely(it, rendererAlive = false) }
                                             loadFailed = true
                                             return true

@@ -125,16 +125,20 @@ private fun buildEmbedHtml(embedUrl: String, title: String): String {
 
 private const val TAG_YT_DESTROYED = "yt_webview_destroyed"
 
+private val SafeTeardownYouTubeClient = object : WebViewClient() {
+    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean = true
+}
+
 private fun destroyPlayerSafely(view: WebView, rendererAlive: Boolean) {
     if (view.tag == TAG_YT_DESTROYED) return
     view.tag = TAG_YT_DESTROYED
     runCatching {
         if (rendererAlive) {
+            view.onPause()
             view.stopLoading()
             view.clearHistory()
-            view.loadUrl("about:blank")
         }
-        view.webViewClient = WebViewClient()
+        view.webViewClient = SafeTeardownYouTubeClient
         view.webChromeClient = null
         (view.parent as? ViewGroup)?.removeView(view)
         view.removeAllViews()
@@ -203,8 +207,8 @@ fun YouTubeLiveDarshanPlayer(
                                         setBackgroundColor(android.graphics.Color.BLACK)
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                             setRendererPriorityPolicy(
-                                                WebView.RENDERER_PRIORITY_BOUND,
-                                                true
+                                                WebView.RENDERER_PRIORITY_IMPORTANT,
+                                                false
                                             )
                                         }
                                         settings.apply {
