@@ -12,5 +12,9 @@
     <string name="slot_widget_description">Shows the active Choghadiya and Hora slot with live countdown.</string>
     <string name="festival_widget_description">Countdown to the next upcoming Ekadashi or major Vedic festival.</string>
     <string name="jaap_widget_description">Quick-tap Jaap Mala counter showing current beads and completed malas.</string>
+    <string name="widget_sunrise_description">Live countdown to the next sunrise or sunset for your chosen city.</string>
+    <string name="widget_shloka_description">Displays the daily Bhagavad Gita Sanskrit shloka and English meaning.</string>
+    <string name="widget_timeline_description">Rolling Choghadiya timeline showing the current and next 3 slots.</string>
+    <string name="quick_tile_label">Surya Shubh</string>
     <string name="privacy_policy_body">Surya Panchang stores your chosen Rashi, city, calendar system, bookmarked muhurats, and vrat notes privately on your device using Android DataStore. No sign-in or cloud account is used.\n\nNo personal email, phone number, contacts, or precise GPS location are collected or shared. Coarse location is requested only on demand to calculate local sunrise/sunset timings. Release updates open securely via GitHub in your browser without requiring install permissions. You can erase all local app data anytime via Android app settings.\n\nSponsored banners are clearly labeled and served over HTTPS inside a sandboxed viewer with no access to your device data.</string>
 </resources>

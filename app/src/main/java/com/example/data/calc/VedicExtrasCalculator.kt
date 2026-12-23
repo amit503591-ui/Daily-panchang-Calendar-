@@ -2,6 +2,7 @@ package com.example.data.calc
 
 import com.example.data.model.AppLanguage
 import com.example.data.model.ChoghadiyaSlot
+import com.example.data.model.CityLocation
 import com.example.data.model.DailyPanchang
 import com.example.data.model.HoraSlot
 import com.example.data.model.Rashi
@@ -40,6 +41,21 @@ data class PersonalBala(
     val chandrabalaHouse: Int,
     val chandrabalaFavorable: Boolean,
     val combinedScore: Int
+)
+
+data class DayPersonalBala(
+    val date: LocalDate,
+    val nakshatraName: String,
+    val tithiName: String,
+    val moonSignName: String,
+    val bala: PersonalBala
+)
+
+data class TaraAstaWindow(
+    val planetEn: String,
+    val planetHi: String,
+    val startDate: LocalDate,
+    val endDate: LocalDate
 )
 
 data class ActiveSlotStatus(
@@ -215,7 +231,77 @@ object VedicExtrasCalculator {
                 caution = false
             )
         }
+        activeTaraAstaOn(panchang.date).forEach { w ->
+            alerts += SpecialYogaAlert(
+                id = "tara_asta_${w.planetEn.lowercase()}",
+                title = "${w.planetEn} Tara Asta (Combust)",
+                titleHi = "${w.planetHi} तारा अस्त",
+                guidance = "Traditional window (${w.startDate} – ${w.endDate}) to avoid marriages & Griha Pravesh.",
+                guidanceHi = "पारंपरिक रूप से (${w.startDate} – ${w.endDate}) विवाह एवं गृह प्रवेश हेतु वर्जित अवधि।",
+                caution = true
+            )
+        }
         return alerts
+    }
+
+    /** Representative Guru (Jupiter) & Shukra (Venus) Tara Asta combustion windows for 2026–2028. */
+    val TARA_ASTA_PERIODS: List<TaraAstaWindow> = listOf(
+        TaraAstaWindow("Shukra (Venus)", "शुक्र", LocalDate.of(2025, 12, 11), LocalDate.of(2026, 2, 1)),
+        TaraAstaWindow("Guru (Jupiter)", "गुरु", LocalDate.of(2026, 7, 14), LocalDate.of(2026, 8, 12)),
+        TaraAstaWindow("Shukra (Venus)", "शुक्र", LocalDate.of(2026, 10, 14), LocalDate.of(2026, 11, 2)),
+        TaraAstaWindow("Guru (Jupiter)", "गुरु", LocalDate.of(2027, 8, 19), LocalDate.of(2027, 9, 17)),
+        TaraAstaWindow("Shukra (Venus)", "शुक्र", LocalDate.of(2028, 5, 22), LocalDate.of(2028, 6, 10)),
+        TaraAstaWindow("Guru (Jupiter)", "गुरु", LocalDate.of(2028, 9, 25), LocalDate.of(2028, 10, 24))
+    )
+
+    fun activeTaraAstaOn(date: LocalDate): List<TaraAstaWindow> =
+        TARA_ASTA_PERIODS.filter { !date.isBefore(it.startDate) && !date.isAfter(it.endDate) }
+
+    fun calculate7DayPersonalBala(
+        birthRashi: Rashi,
+        birthNakshatraIndex: Int,
+        startDate: LocalDate,
+        city: CityLocation
+    ): List<DayPersonalBala> = (0L..6L).map { offset ->
+        val date = startDate.plusDays(offset)
+        val p = PanchangCalculator.calculate(date, city)
+        val rashi = Rashi.entries.getOrElse(p.moonSignIndex) { Rashi.MESHA }
+        DayPersonalBala(
+            date = date,
+            nakshatraName = p.nakshatraName,
+            tithiName = p.tithiName,
+            moonSignName = rashi.englishName,
+            bala = calculatePersonalBala(birthRashi, birthNakshatraIndex, p)
+        )
+    }
+
+    /**
+     * Reverse Tithi Finder: scans forward from [fromDate] up to 410 days to locate the next
+     * Gregorian date matching the target Paksha + Tithi number (1..15) and optional lunar month keyword.
+     */
+    fun findNextDateForTithi(
+        targetPaksha: String,
+        targetTithiNumber: Int,
+        targetMonthKeyword: String? = null,
+        fromDate: LocalDate,
+        city: CityLocation
+    ): List<DailyPanchang> {
+        val safeNum = targetTithiNumber.coerceIn(1, 15)
+        val matches = mutableListOf<DailyPanchang>()
+        val normalizedMonth = targetMonthKeyword?.trim()?.takeIf { it.isNotBlank() && !it.equals("Any", ignoreCase = true) }
+        val targetPakshaKey = if (targetPaksha.contains("Krishna", ignoreCase = true)) "krishna" else "shukla"
+        for (dayOffset in 0L..420L) {
+            val d = fromDate.plusDays(dayOffset)
+            val p = PanchangCalculator.calculate(d, city)
+            val pakshaMatch = p.paksha.contains(targetPakshaKey, ignoreCase = true)
+            val numMatch = p.tithiNumber == safeNum
+            val monthMatch = normalizedMonth == null || p.lunarMonthName.contains(normalizedMonth, ignoreCase = true)
+            if (pakshaMatch && numMatch && monthMatch) {
+                matches += p
+                if (matches.size >= 3) break
+            }
+        }
+        return matches
     }
 
     fun calculatePersonalBala(

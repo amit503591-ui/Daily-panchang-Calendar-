@@ -111,6 +111,50 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/jaap_quick_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.SunriseCountdownWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sunrise_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DailyShlokaWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/shloka_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ChoghadiyaTimelineWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/choghadiya_timeline_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".service.PanchangQuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_sun_glyph"
+            android:label="@string/quick_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

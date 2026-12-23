@@ -113,6 +113,9 @@ object DevotionalAudioHelper {
     class ChantingSpeaker(context: Context) {
         private var ready = false
         private var tts: TextToSpeech? = null
+        @Volatile
+        var isSpeaking: Boolean = false
+            private set
 
         init {
             tts = TextToSpeech(context.applicationContext) { status ->
@@ -120,7 +123,7 @@ object DevotionalAudioHelper {
             }
         }
 
-        fun speak(text: String, hindiPreferred: Boolean = true) {
+        fun speak(text: String, hindiPreferred: Boolean = true, speechRate: Float = 0.85f) {
             val engine = tts ?: return
             if (!ready) return
             runCatching {
@@ -129,13 +132,17 @@ object DevotionalAudioHelper {
                 if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                     engine.setLanguage(Locale.US)
                 }
-                engine.setSpeechRate(0.85f)
-                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "surya_chant")
+                engine.setSpeechRate(speechRate.coerceIn(0.6f, 1.4f))
+                engine.speak(text.take(3800), TextToSpeech.QUEUE_FLUSH, null, "surya_chant")
+                isSpeaking = true
             }
         }
 
         fun stop() {
-            runCatching { tts?.stop() }
+            runCatching {
+                tts?.stop()
+                isSpeaking = false
+            }
         }
 
         fun release() {
@@ -143,6 +150,7 @@ object DevotionalAudioHelper {
                 tts?.stop()
                 tts?.shutdown()
                 tts = null
+                isSpeaking = false
             }
         }
     }

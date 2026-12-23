@@ -61,6 +61,7 @@ import com.example.data.repository.LocalPrefsStore
 import com.example.data.repository.UpdateChecker
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.AdsterraRuntimeState
+import com.example.ui.components.AppLockGate
 import com.example.ui.components.GdprConsentDialog
 import com.example.ui.components.LegalDocType
 import com.example.ui.components.LegalDocumentDialog
@@ -69,25 +70,48 @@ import com.example.ui.components.WhatsNewChangelogDialog
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
 import androidx.compose.runtime.CompositionLocalProvider
+import com.example.ui.screens.AdvancedJyotishScreen
+import com.example.ui.screens.AmbientAudioQueueScreen
+import com.example.ui.screens.BackupAndAlertsScreen
+import com.example.ui.screens.BhagavadGitaScreen
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.CompassScreen
+import com.example.ui.screens.DailySankalpScreen
+import com.example.ui.screens.DashaSadeSatiScreen
 import com.example.ui.screens.DevotionalScreen
+import com.example.ui.screens.DualCityCompareScreen
 import com.example.ui.screens.EventMuhuratFinderScreen
 import com.example.ui.screens.ExploreDestination
 import com.example.ui.screens.ExploreHubScreen
 import com.example.ui.screens.FamilyProfilesScreen
+import com.example.ui.screens.GlobalCityPickerScreen
 import com.example.ui.screens.GlobalSearchScreen
 import com.example.ui.screens.GrahanTransitScreen
+import com.example.ui.screens.GreetingCardScreen
+import com.example.ui.screens.JaapCampaignScreen
+import com.example.ui.screens.KundaliMilanScreen
 import com.example.ui.screens.KundaliScreen
 import com.example.ui.screens.LiveDarshanScreen
+import com.example.ui.screens.MantraFlashcardsScreen
+import com.example.ui.screens.MoonPhaseScreen
+import com.example.ui.screens.MuhuratPowerScreen
 import com.example.ui.screens.MuhuratScreen
 import com.example.ui.screens.NaamkaranScreen
+import com.example.ui.screens.NityaKarmaScreen
+import com.example.ui.screens.PitruPakshaScreen
+import com.example.ui.screens.PujaChecklistScreen
 import com.example.ui.screens.RamayanScreen
 import com.example.ui.screens.RashifalScreen
 import com.example.ui.screens.RemindersScreen
+import com.example.ui.screens.SadhanaStreakScreen
+import com.example.ui.screens.ScriptureSearchNotesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StotraLibraryScreen
+import com.example.ui.screens.TarabalaPlannerScreen
 import com.example.ui.screens.TemplesScreen
+import com.example.ui.screens.TithiFinderScreen
 import com.example.ui.screens.TodayPanchangScreen
+import com.example.ui.screens.YatraPlannerScreen
 import com.example.ui.theme.AppColorTheme
 import com.example.ui.theme.SuryaPanchangTheme
 import com.example.ui.theme.ThemeMode
@@ -225,6 +249,21 @@ private fun PanchangShell(
     val todaySectionOrder by vm.todaySectionOrder.collectAsStateWithLifecycle()
     val releaseHistory by vm.releaseHistory.collectAsStateWithLifecycle()
     val releaseHistoryLoading by vm.releaseHistoryLoading.collectAsStateWithLifecycle()
+    val gitaPlanDays by vm.gitaPlanDays.collectAsStateWithLifecycle()
+    val gitaCompletedDays by vm.gitaCompletedDays.collectAsStateWithLifecycle()
+    val gitaBookmarks by vm.gitaBookmarks.collectAsStateWithLifecycle()
+    val sadhanaActivityLog by vm.sadhanaActivityLog.collectAsStateWithLifecycle()
+    val pujaChecklistChecked by vm.pujaChecklistChecked.collectAsStateWithLifecycle()
+    val yatraCircuits by vm.yatraCircuits.collectAsStateWithLifecycle()
+    val appLockEnabled by vm.appLockEnabled.collectAsStateWithLifecycle()
+    val pitruTithis by vm.pitruTithis.collectAsStateWithLifecycle()
+    val jaapCampaigns by vm.jaapCampaigns.collectAsStateWithLifecycle()
+    val nityaKarmaDoneToday by vm.nityaKarmaDoneToday.collectAsStateWithLifecycle()
+    val secondaryCityName by vm.secondaryCityName.collectAsStateWithLifecycle()
+    val activeCity by vm.activeCity.collectAsStateWithLifecycle()
+    val masteredFlashcards by vm.masteredFlashcards.collectAsStateWithLifecycle()
+    val verseNotes by vm.verseNotes.collectAsStateWithLifecycle()
+    val smartAlertsConfig by vm.smartAlertsConfig.collectAsStateWithLifecycle()
 
     var showWhatsNewDialog by remember { mutableStateOf(false) }
     var showPrivacyFromConsent by remember { mutableStateOf(false) }
@@ -252,6 +291,7 @@ private fun PanchangShell(
     }
 
     CompositionLocalProvider(LocalAppStrings provides appStrings) {
+    AppLockGate(enabled = appLockEnabled) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -301,6 +341,22 @@ private fun PanchangShell(
                     ExploreDestination.DEVOTIONAL -> appStrings.exploreDevotionalTitle
                     ExploreDestination.RAMAYAN -> if (isHi) "श्री रामचरितमानस" else "Ramayan Reading Plan"
                     ExploreDestination.SUNDERKAND -> if (isHi) "श्री सुंदरकांड पाठ" else "Sunderkand Reading Plan"
+                    ExploreDestination.GITA -> if (isHi) "श्रीमद्भगवद्गीता" else "Bhagavad Gita"
+                    ExploreDestination.SADHANA_STREAK -> if (isHi) "साधना स्ट्रीक कैलेंडर" else "Sadhana Streak"
+                    ExploreDestination.PUJA_CHECKLIST -> if (isHi) "पूजा सामग्री व विधि" else "Puja Checklist"
+                    ExploreDestination.TITHI_FINDER -> if (isHi) "तिथि खोजक" else "Date ↔ Tithi Finder"
+                    ExploreDestination.TARABALA_PLANNER -> if (isHi) "7-दिवसीय ताराबल" else "Tarabala Planner"
+                    ExploreDestination.GREETING_CARDS -> if (isHi) "शुभकामना कार्ड" else "Greeting Cards"
+                    ExploreDestination.YATRA_PLANNER -> if (isHi) "तीर्थ यात्रा योजना" else "Yatra Planner"
+                    ExploreDestination.KUNDALI_MILAN -> if (isHi) "कुंडली मिलान (36 गुण)" else "Kundali Milan"
+                    ExploreDestination.DASHA_SADE_SATI -> if (isHi) "विंशोत्तरी दशा व साढ़ेसाती" else "Dasha & Sade Sati"
+                    ExploreDestination.MOON_PHASE -> if (isHi) "चंद्र दर्शन व कला" else "Moon Phase"
+                    ExploreDestination.STOTRA_LIBRARY -> if (isHi) "स्तोत्र एवं कवच" else "Stotra & Kavach"
+                    ExploreDestination.PITRU_PAKSHA -> if (isHi) "पितृ पक्ष व पुण्यतिथि" else "Pitru & Punyatithi"
+                    ExploreDestination.DUAL_CITY -> if (isHi) "दो शहर (NRI) तुलना" else "Dual-City NRI"
+                    ExploreDestination.DAILY_SANKALP -> if (isHi) "दैनिक पूजा संकल्प" else "Daily Sankalp"
+                    ExploreDestination.JAAP_CAMPAIGNS -> if (isHi) "जप संकल्प अभियान" else "Japa Campaigns"
+                    ExploreDestination.NITYA_KARMA -> if (isHi) "नित्य कर्म व PDF" else "Nitya Karma & PDF"
                     ExploreDestination.SEARCH -> if (isHi) "त्वरित खोज" else "Global Search"
                     ExploreDestination.GRAHAN -> if (isHi) "ग्रहण व ग्रह गोचर" else "Grahan & Transits"
                     ExploreDestination.COMPASS -> if (isHi) "वास्तु कम्पास" else "Vastu Compass"
@@ -309,6 +365,13 @@ private fun PanchangShell(
                     ExploreDestination.MUHURAT_FINDER -> appStrings.exploreMuhuratFinderTitle
                     ExploreDestination.REMINDERS -> appStrings.exploreRemindersTitle
                     ExploreDestination.CALENDAR -> appStrings.calendarTitle
+                    ExploreDestination.ADVANCED_JYOTISH -> if (isHi) "वर्ग कुंडली व अष्टकवर्ग" else "Divisional Charts & SAV"
+                    ExploreDestination.MUHURAT_POWER -> if (isHi) "90-दिन श्रेष्ठ मुहूर्त" else "Power Muhurat Finder"
+                    ExploreDestination.GLOBAL_CITIES -> if (isHi) "विश्व शहर (DST) व GPS" else "Global Cities & GPS"
+                    ExploreDestination.AMBIENT_AUDIO -> if (isHi) "ॐ / तानपुरा व पूजा कतार" else "Drone & Puja Queue"
+                    ExploreDestination.FLASHCARDS -> if (isHi) "संस्कृत फ्लैशकार्ड" else "Vedic Flashcards"
+                    ExploreDestination.SCRIPTURE_SEARCH -> if (isHi) "ग्रंथ खोज व नोट्स" else "Scripture Search & Notes"
+                    ExploreDestination.BACKUP_ALERTS -> if (isHi) "सुरक्षित बैकअप व अलर्ट" else "Backup & Smart Alerts"
                 }
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -348,7 +411,7 @@ private fun PanchangShell(
                             )
 
                             ExploreDestination.KUNDALI -> KundaliScreen(
-                                defaultCity = CityLocation.findByName(prefs.selectedCity),
+                                defaultCity = activeCity,
                                 familyProfiles = familyProfiles
                             )
 
@@ -393,6 +456,110 @@ private fun PanchangShell(
                                 initialSunderkand = true
                             )
 
+                            ExploreDestination.GITA -> BhagavadGitaScreen(
+                                planDays = gitaPlanDays,
+                                completedDays = gitaCompletedDays,
+                                bookmarks = gitaBookmarks,
+                                onSelectPlanDays = vm::setGitaPlanDays,
+                                onToggleDayDone = vm::toggleGitaDayDone,
+                                onToggleBookmark = vm::toggleGitaBookmark
+                            )
+
+                            ExploreDestination.SADHANA_STREAK -> SadhanaStreakScreen(
+                                activityLog = sadhanaActivityLog,
+                                jaapStreakDays = jaapState.streakDays,
+                                onToggleTodayActivity = vm::toggleSadhanaActivityToday
+                            )
+
+                            ExploreDestination.PUJA_CHECKLIST -> PujaChecklistScreen(
+                                checkedMap = pujaChecklistChecked,
+                                onToggleEntry = vm::togglePujaChecklistEntry,
+                                onResetPuja = vm::resetPujaChecklist
+                            )
+
+                            ExploreDestination.TITHI_FINDER -> TithiFinderScreen(
+                                city = activeCity
+                            )
+
+                            ExploreDestination.TARABALA_PLANNER -> TarabalaPlannerScreen(
+                                defaultRashi = Rashi.fromCode(prefs.selectedRashi),
+                                defaultBirthNakshatraIndex = birthNakshatraIndex,
+                                familyProfiles = familyProfiles,
+                                city = activeCity
+                            )
+
+                            ExploreDestination.GREETING_CARDS -> GreetingCardScreen(
+                                todayPanchang = todayPanchang
+                            )
+
+                            ExploreDestination.YATRA_PLANNER -> YatraPlannerScreen(
+                                savedCircuits = yatraCircuits,
+                                onUpsertCircuit = vm::upsertYatraCircuit,
+                                onDeleteCircuit = vm::deleteYatraCircuit,
+                                onOpenTemple = { temple ->
+                                    onSetExploreDest(null)
+                                    onSelectTemple(temple)
+                                    onChangeTab(AppTab.TEMPLES)
+                                }
+                            )
+
+                            ExploreDestination.KUNDALI_MILAN -> KundaliMilanScreen(
+                                defaultCity = activeCity,
+                                familyProfiles = familyProfiles
+                            )
+
+                            ExploreDestination.DASHA_SADE_SATI -> DashaSadeSatiScreen(
+                                defaultRashi = Rashi.fromCode(prefs.selectedRashi),
+                                defaultCity = activeCity,
+                                familyProfiles = familyProfiles
+                            )
+
+                            ExploreDestination.MOON_PHASE -> MoonPhaseScreen(
+                                selectedDate = selectedDate,
+                                city = activeCity
+                            )
+
+                            ExploreDestination.STOTRA_LIBRARY -> StotraLibraryScreen()
+
+                            ExploreDestination.PITRU_PAKSHA -> PitruPakshaScreen(
+                                city = activeCity,
+                                entries = pitruTithis,
+                                onAddEntry = vm::addPitruTithi,
+                                onDeleteEntry = vm::deletePitruTithi,
+                                onAddReminder = { title, dateIso, note ->
+                                    vm.addCustomReminder(title, dateIso, note, "Punyatithi")
+                                }
+                            )
+
+                            ExploreDestination.DUAL_CITY -> DualCityCompareScreen(
+                                primaryCity = activeCity,
+                                selectedDate = selectedDate,
+                                calendarSystem = com.example.data.model.CalendarSystem.entries.firstOrNull { it.name == prefs.calendarSystem }
+                                    ?: com.example.data.model.CalendarSystem.PURNIMANTA,
+                                secondaryCityName = secondaryCityName,
+                                onSelectSecondaryCity = vm::setSecondaryCityName
+                            )
+
+                            ExploreDestination.DAILY_SANKALP -> DailySankalpScreen(
+                                panchang = todayPanchang
+                            )
+
+                            ExploreDestination.JAAP_CAMPAIGNS -> JaapCampaignScreen(
+                                campaigns = jaapCampaigns,
+                                onUpsertCampaign = vm::upsertJaapCampaign,
+                                onDeleteCampaign = vm::deleteJaapCampaign
+                            )
+
+                            ExploreDestination.NITYA_KARMA -> NityaKarmaScreen(
+                                panchang = todayPanchang,
+                                city = activeCity,
+                                calendarSystem = com.example.data.model.CalendarSystem.entries.firstOrNull { it.name == prefs.calendarSystem }
+                                    ?: com.example.data.model.CalendarSystem.PURNIMANTA,
+                                checkedIds = nityaKarmaDoneToday,
+                                onToggleStep = vm::toggleNityaKarmaStep,
+                                onExportFeedback = vm::emitMessage
+                            )
+
                             ExploreDestination.SEARCH -> GlobalSearchScreen(
                                 monthFestivals = monthFestivals,
                                 onOpenTemple = { temple ->
@@ -413,24 +580,24 @@ private fun PanchangShell(
 
                             ExploreDestination.COMPASS -> CompassScreen(
                                 panchang = todayPanchang,
-                                userCity = CityLocation.findByName(prefs.selectedCity)
+                                userCity = activeCity
                             )
 
                             ExploreDestination.NAAMKARAN -> NaamkaranScreen(
-                                defaultCity = CityLocation.findByName(prefs.selectedCity)
+                                defaultCity = activeCity
                             )
 
                             ExploreDestination.FAMILY_PROFILES -> FamilyProfilesScreen(
                                 profiles = familyProfiles,
                                 activeProfileId = activeProfileId,
-                                defaultCity = CityLocation.findByName(prefs.selectedCity),
+                                defaultCity = activeCity,
                                 onAddProfile = vm::addFamilyProfile,
                                 onDeleteProfile = vm::deleteFamilyProfile,
                                 onActivateProfile = vm::activateFamilyProfile
                             )
 
                             ExploreDestination.MUHURAT_FINDER -> EventMuhuratFinderScreen(
-                                city = CityLocation.findByName(prefs.selectedCity),
+                                city = activeCity,
                                 onBookmarkFound = { found ->
                                     vm.saveMuhurat(
                                         dateIso = found.date.toString(),
@@ -477,6 +644,59 @@ private fun PanchangShell(
                                 },
                                 onExportCalendarIcs = { vm.exportYearlyFestivalsIcs(context) }
                             )
+
+                            ExploreDestination.ADVANCED_JYOTISH -> AdvancedJyotishScreen(
+                                todayPanchang = todayPanchang,
+                                defaultCity = activeCity,
+                                familyProfiles = familyProfiles
+                            )
+
+                            ExploreDestination.MUHURAT_POWER -> MuhuratPowerScreen(
+                                birthRashi = Rashi.fromCode(prefs.selectedRashi),
+                                birthNakshatraIndex = birthNakshatraIndex,
+                                city = activeCity,
+                                onBookmark = { eventName, match ->
+                                    vm.saveMuhurat(
+                                        dateIso = match.date.toString(),
+                                        title = "$eventName (${match.grade} ${match.score})",
+                                        category = MuhuratCategory.SHUBH,
+                                        timingWindow = match.abhijitWindow,
+                                        tithiName = match.tithiLabel,
+                                        nakshatraName = match.nakshatraLabel,
+                                        note = (match.highlights + match.cautions).joinToString(" • "),
+                                        reminderEnabled = true
+                                    )
+                                }
+                            )
+
+                            ExploreDestination.GLOBAL_CITIES -> GlobalCityPickerScreen(
+                                currentCityName = activeCity.name,
+                                onSelectCity = vm::selectGlobalOrCustomCity
+                            )
+
+                            ExploreDestination.AMBIENT_AUDIO -> AmbientAudioQueueScreen()
+
+                            ExploreDestination.FLASHCARDS -> MantraFlashcardsScreen(
+                                masteredIds = masteredFlashcards,
+                                onMarkCard = vm::setFlashcardMastered
+                            )
+
+                            ExploreDestination.SCRIPTURE_SEARCH -> ScriptureSearchNotesScreen(
+                                verseNotes = verseNotes,
+                                onSaveNote = vm::saveVerseNote
+                            )
+
+                            ExploreDestination.BACKUP_ALERTS -> BackupAndAlertsScreen(
+                                city = activeCity,
+                                quietHoursEnabled = smartAlertsConfig.quietHoursEnabled,
+                                quietStartHour = smartAlertsConfig.quietStartHour,
+                                quietEndHour = smartAlertsConfig.quietEndHour,
+                                eveAlertEnabled = smartAlertsConfig.eveAlertEnabled,
+                                paranaAlertEnabled = smartAlertsConfig.paranaAlertEnabled,
+                                onUpdateSmartAlerts = vm::updateSmartAlerts,
+                                onExportEncrypted = { uri, pw -> vm.exportEncryptedBackupToUri(context, uri, pw) },
+                                onImportEncrypted = { uri, pw -> vm.importEncryptedBackupFromUri(context, uri, pw) }
+                            )
                         }
                     }
                 }
@@ -515,7 +735,7 @@ private fun PanchangShell(
                     AppTab.TEMPLES -> TemplesScreen(
                         selectedTemple = selectedTemple,
                         onSelectTemple = onSelectTemple,
-                        userCity = CityLocation.findByName(prefs.selectedCity),
+                        userCity = activeCity,
                         favoriteIds = favoriteTempleIds,
                         checklists = templeChecklists,
                         templeVisits = templeVisits,
@@ -561,10 +781,12 @@ private fun PanchangShell(
                         githubRepoSlug = githubRepoSlug,
                         language = appLanguage,
                         adsEnabled = adsEnabled,
+                        appLockEnabled = appLockEnabled,
                         birthNakshatraIndex = birthNakshatraIndex,
                         useDevanagariNumerals = useDevanagariNumerals,
                         todaySectionOrder = todaySectionOrder,
                         onToggleAds = vm::setAdsEnabled,
+                        onToggleAppLock = vm::setAppLockEnabled,
                         onManageConsent = vm::resetConsentPrompt,
                         onSelectBirthNakshatra = vm::setBirthNakshatraIndex,
                         onToggleDevanagariNumerals = vm::setUseDevanagariNumerals,
@@ -622,6 +844,7 @@ private fun PanchangShell(
             docType = LegalDocType.PRIVACY_POLICY,
             onDismiss = { showPrivacyFromConsent = false }
         )
+    }
     }
     }
 }

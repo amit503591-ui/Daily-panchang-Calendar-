@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.calc.VedicExtrasCalculator
 import com.example.data.model.AppLanguage
 import com.example.data.model.DailyPanchang
 import com.example.data.model.MuhuratCategory
@@ -308,6 +309,27 @@ fun CalendarScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val dateAlerts = remember(selectedPanchang.date, selectedPanchang.nakshatraIndex, selectedPanchang.karanaName) {
+                        VedicExtrasCalculator.detectSpecialYogas(selectedPanchang)
+                    }
+                    if (dateAlerts.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            dateAlerts.forEach { alert ->
+                                val bg = if (alert.caution) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                                else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                                val fg = if (alert.caution) MaterialTheme.colorScheme.onErrorContainer
+                                else MaterialTheme.colorScheme.onTertiaryContainer
+                                Surface(shape = RoundedCornerShape(10.dp), color = bg, modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = if (isHi) "${alert.titleHi} — ${alert.guidanceHi}" else "${alert.title} — ${alert.guidance}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = fg,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

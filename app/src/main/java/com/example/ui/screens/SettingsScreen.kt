@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -116,10 +117,12 @@ fun SettingsScreen(
     onOpenReleasesPage: () -> Unit = {},
     language: AppLanguage = AppLanguage.ENGLISH,
     adsEnabled: Boolean = false,
+    appLockEnabled: Boolean = false,
     birthNakshatraIndex: Int = 0,
     useDevanagariNumerals: Boolean = false,
     todaySectionOrder: List<TodaySectionKey> = TodaySectionKey.entries,
     onToggleAds: (Boolean) -> Unit = {},
+    onToggleAppLock: (Boolean) -> Unit = {},
     onManageConsent: () -> Unit = {},
     onSelectBirthNakshatra: (Int) -> Unit = {},
     onToggleDevanagariNumerals: (Boolean) -> Unit = {},
@@ -748,6 +751,31 @@ fun SettingsScreen(
                         Spacer(Modifier.width(12.dp))
                         Text(s.manageConsentLabel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (isHi) "ऐप लॉक (पिन / बायोमेट्रिक)" else "App Lock (PIN / Biometric)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                if (isHi) "फ़ोन स्क्रीन लॉक से व्यक्तिगत डेटा सुरक्षित रखें" else "Require device screen lock when opening app",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = appLockEnabled,
+                            onCheckedChange = onToggleAppLock,
+                            modifier = Modifier.testTag("settings_app_lock_switch")
+                        )
                     }
                 }
             }

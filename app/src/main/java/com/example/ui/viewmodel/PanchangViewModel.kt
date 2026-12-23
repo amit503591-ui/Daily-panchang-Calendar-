@@ -17,7 +17,9 @@ import com.example.data.model.DailyPanchang
 import com.example.data.model.DailyRashifal
 import com.example.data.model.FamilyProfile
 import com.example.data.model.FestivalReminderType
+import com.example.data.model.JaapCampaign
 import com.example.data.model.MuhuratCategory
+import com.example.data.model.PitruTithiEntry
 import com.example.data.model.Rashi
 import com.example.data.model.SavedMuhurat
 import com.example.data.model.TempleTripChecklistItem
@@ -26,13 +28,17 @@ import com.example.data.model.TodaySectionKey
 import com.example.data.model.UserPreferences
 import com.example.data.model.VedicFestival
 import com.example.data.model.VratEntry
+import com.example.data.model.YatraCircuit
 import com.example.data.repository.LocalPrefsStore
+import com.example.data.repository.SmartAlertsConfig
 import com.example.data.repository.UpdateCheckResult
 import com.example.data.repository.UpdateChecker
+import com.example.data.security.EncryptedBackupHelper
 import com.example.notifications.CustomReminderReceiver
 import com.example.notifications.NotificationHelper
 import com.example.ui.share.FestivalIcsExporter
 import com.example.ui.share.PanchangShareHelper
+import com.example.widget.ChoghadiyaTimelineWidgetProvider
 import com.example.widget.CurrentSlotWidgetProvider
 import com.example.widget.FestivalCountdownWidgetProvider
 import com.example.widget.JaapQuickWidgetProvider
@@ -163,11 +169,25 @@ class PanchangViewModel(
             initialValue = UserPreferences()
         )
 
+    val customCityOverride: StateFlow<CityLocation?> = localPrefs.customCityOverride
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
+
+    val activeCity: StateFlow<CityLocation> = combine(
+        activePrefs,
+        customCityOverride
+    ) { prefs, override ->
+        override ?: CityLocation.findByName(prefs.selectedCity)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        initialValue = CityLocation.DEFAULT
+    )
+
     val dailyPanchang: StateFlow<DailyPanchang> = combine(
         _selectedDate,
-        activePrefs
-    ) { date, prefs ->
-        val city = CityLocation.findByName(prefs.selectedCity)
+        activePrefs,
+        activeCity
+    ) { date, prefs, city ->
         val system = CalendarSystem.entries.firstOrNull { it.name == prefs.calendarSystem }
             ?: CalendarSystem.PURNIMANTA
         PanchangCalculator.calculate(date, city, system)
@@ -177,8 +197,10 @@ class PanchangViewModel(
         initialValue = PanchangCalculator.calculate(LocalDate.now())
     )
 
-    val todayPanchang: StateFlow<DailyPanchang> = activePrefs.map { prefs ->
-        val city = CityLocation.findByName(prefs.selectedCity)
+    val todayPanchang: StateFlow<DailyPanchang> = combine(
+        activePrefs,
+        activeCity
+    ) { prefs, city ->
         val system = CalendarSystem.entries.firstOrNull { it.name == prefs.calendarSystem }
             ?: CalendarSystem.PURNIMANTA
         PanchangCalculator.calculate(LocalDate.now(), city, system)
@@ -212,9 +234,9 @@ class PanchangViewModel(
 
     val monthFestivals: StateFlow<List<VedicFestival>> = combine(
         _visibleMonth,
-        activePrefs
-    ) { ym, prefs ->
-        val city = CityLocation.findByName(prefs.selectedCity)
+        activePrefs,
+        activeCity
+    ) { ym, prefs, city ->
         val system = CalendarSystem.entries.firstOrNull { it.name == prefs.calendarSystem }
             ?: CalendarSystem.PURNIMANTA
         PanchangCalculator.getFestivalsForMonth(ym.year, ym.monthValue, city, system)
@@ -237,6 +259,7 @@ class PanchangViewModel(
                 CurrentSlotWidgetProvider.refreshAll(appContext)
                 FestivalCountdownWidgetProvider.refreshAll(appContext)
                 JaapQuickWidgetProvider.refreshAll(appContext)
+                ChoghadiyaTimelineWidgetProvider.refreshAll(appContext)
             }
         }
         viewModelScope.launch {
@@ -276,7 +299,19 @@ class PanchangViewModel(
             localPrefs.setLocalCity(city)
             PanchangWidgetProvider.refreshAll(appContext)
             FestivalCountdownWidgetProvider.refreshAll(appContext)
+            ChoghadiyaTimelineWidgetProvider.refreshAll(appContext)
             _messages.tryEmit("Location updated to ${city.name}")
+        }
+    }
+
+    fun selectGlobalOrCustomCity(city: CityLocation) {
+        viewModelScope.launch {
+            localPrefs.setGlobalOrCustomCity(city)
+            PanchangWidgetProvider.refreshAll(appContext)
+            FestivalCountdownWidgetProvider.refreshAll(appContext)
+            ChoghadiyaTimelineWidgetProvider.refreshAll(appContext)
+            val sign = if (city.timezoneOffsetHours >= 0) "+" else ""
+            _messages.tryEmit("Location set to ${city.name} (UTC$sign${"%.1f".format(city.timezoneOffsetHours)})")
         }
     }
 
@@ -358,6 +393,48 @@ class PanchangViewModel(
 
     val todaySectionOrder: StateFlow<List<TodaySectionKey>> = localPrefs.todaySectionOrder
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TodaySectionKey.entries)
+
+    val gitaPlanDays: StateFlow<Int> = localPrefs.gitaPlanDays
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 18)
+
+    val gitaCompletedDays: StateFlow<Set<Int>> = localPrefs.gitaCompletedDays
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
+    val gitaBookmarks: StateFlow<Set<Int>> = localPrefs.gitaBookmarks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
+    val sadhanaActivityLog: StateFlow<Set<String>> = localPrefs.sadhanaActivityLog
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
+    val pujaChecklistChecked: StateFlow<Map<String, Set<String>>> = localPrefs.pujaChecklistChecked
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+
+    val yatraCircuits: StateFlow<List<YatraCircuit>> = localPrefs.yatraCircuits
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val appLockEnabled: StateFlow<Boolean> = localPrefs.appLockEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
+    val pitruTithis: StateFlow<List<PitruTithiEntry>> = localPrefs.pitruTithis
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val jaapCampaigns: StateFlow<List<JaapCampaign>> = localPrefs.jaapCampaigns
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val nityaKarmaDoneToday: StateFlow<Set<String>> = localPrefs.nityaKarmaDoneToday
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
+    val secondaryCityName: StateFlow<String> = localPrefs.secondaryCityName
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), "New Delhi")
+
+    val masteredFlashcards: StateFlow<Set<String>> = localPrefs.masteredFlashcards
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
+    val verseNotes: StateFlow<Map<String, String>> = localPrefs.verseNotes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+
+    val smartAlertsConfig: StateFlow<SmartAlertsConfig> = localPrefs.smartAlertsConfig
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SmartAlertsConfig())
 
     private val _releaseHistory = MutableStateFlow<List<com.example.data.repository.ReleaseHistoryItem>>(emptyList())
     val releaseHistory: StateFlow<List<com.example.data.repository.ReleaseHistoryItem>> = _releaseHistory.asStateFlow()
@@ -548,6 +625,191 @@ class PanchangViewModel(
         }
     }
 
+    fun setGitaPlanDays(days: Int) {
+        viewModelScope.launch {
+            localPrefs.setGitaPlanDays(days)
+            _messages.tryEmit("Gita reading plan set to $days day(s)")
+        }
+    }
+
+    fun toggleGitaDayDone(day: Int) {
+        viewModelScope.launch { localPrefs.toggleGitaDayDone(day) }
+    }
+
+    fun toggleGitaBookmark(chapterNumber: Int) {
+        viewModelScope.launch { localPrefs.toggleGitaBookmark(chapterNumber) }
+    }
+
+    fun toggleSadhanaActivityToday(type: String) {
+        viewModelScope.launch { localPrefs.logSadhanaActivity(type) }
+    }
+
+    fun togglePujaChecklistEntry(pujaId: String, itemKey: String) {
+        viewModelScope.launch { localPrefs.togglePujaChecklistEntry(pujaId, itemKey) }
+    }
+
+    fun resetPujaChecklist(pujaId: String) {
+        viewModelScope.launch {
+            localPrefs.resetPujaChecklist(pujaId)
+            _messages.tryEmit("Checklist reset")
+        }
+    }
+
+    fun upsertYatraCircuit(circuit: YatraCircuit) {
+        viewModelScope.launch { localPrefs.upsertYatraCircuit(circuit) }
+    }
+
+    fun deleteYatraCircuit(id: String) {
+        viewModelScope.launch {
+            localPrefs.deleteYatraCircuit(id)
+            _messages.tryEmit("Circuit removed")
+        }
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            localPrefs.setAppLockEnabled(enabled)
+            _messages.tryEmit(if (enabled) "Device lock enabled" else "Device lock disabled")
+        }
+    }
+
+    fun addPitruTithi(entry: PitruTithiEntry) {
+        viewModelScope.launch {
+            localPrefs.addPitruTithi(entry)
+            _messages.tryEmit("Saved Punyatithi for ${entry.ancestorName}")
+        }
+    }
+
+    fun deletePitruTithi(id: String) {
+        viewModelScope.launch {
+            localPrefs.deletePitruTithi(id)
+            _messages.tryEmit("Entry removed")
+        }
+    }
+
+    fun upsertJaapCampaign(campaign: JaapCampaign) {
+        viewModelScope.launch {
+            localPrefs.upsertJaapCampaign(campaign)
+        }
+    }
+
+    fun deleteJaapCampaign(id: String) {
+        viewModelScope.launch {
+            localPrefs.deleteJaapCampaign(id)
+            _messages.tryEmit("Campaign removed")
+        }
+    }
+
+    fun toggleNityaKarmaStep(stepId: String) {
+        viewModelScope.launch {
+            localPrefs.toggleNityaKarmaStep(stepId)
+        }
+    }
+
+    fun setSecondaryCityName(cityName: String) {
+        viewModelScope.launch {
+            localPrefs.setSecondaryCityName(cityName)
+        }
+    }
+
+    fun setFlashcardMastered(cardId: String, mastered: Boolean) {
+        viewModelScope.launch {
+            localPrefs.setFlashcardMastered(cardId, mastered)
+        }
+    }
+
+    fun saveVerseNote(verseId: String, note: String) {
+        viewModelScope.launch {
+            localPrefs.saveVerseNote(verseId, note)
+            _messages.tryEmit(if (note.isBlank()) "Reflection note cleared" else "Reflection note saved")
+        }
+    }
+
+    fun updateSmartAlerts(
+        quietEnabled: Boolean,
+        startHour: Int,
+        endHour: Int,
+        eveEnabled: Boolean,
+        paranaEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            localPrefs.updateSmartAlerts(quietEnabled, startHour, endHour, eveEnabled, paranaEnabled)
+            _messages.tryEmit("Smart vrat & quiet hour preferences saved")
+        }
+    }
+
+    fun exportEncryptedBackupToUri(context: Context, uri: Uri, password: String) {
+        viewModelScope.launch {
+            val res = runCatching {
+                val plain = localPrefs.exportAllDataJson()
+                val envelope = withContext(Dispatchers.Default) {
+                    EncryptedBackupHelper.encrypt(plain, password).getOrThrow()
+                }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(envelope.toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to open destination file.")
+                }
+            }
+            if (res.isSuccess) {
+                _messages.tryEmit("Encrypted backup saved securely")
+            } else {
+                _messages.tryEmit("Encrypted export failed: ${res.exceptionOrNull()?.message ?: "check password"}")
+            }
+        }
+    }
+
+    fun importEncryptedBackupFromUri(context: Context, uri: Uri, password: String) {
+        viewModelScope.launch {
+            val readRes = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = ByteArray(1_500_001)
+                        var total = 0
+                        while (total < bytes.size) {
+                            val n = input.read(bytes, total, bytes.size - total)
+                            if (n <= 0) break
+                            total += n
+                        }
+                        if (total > 1_500_000) error("Backup exceeds 1.5 MB limit.")
+                        String(bytes, 0, total, Charsets.UTF_8)
+                    } ?: error("Unable to read backup file.")
+                }
+            }
+            readRes.onFailure {
+                _messages.tryEmit("Restore failed: ${it.message ?: "unreadable file"}")
+                return@launch
+            }
+            val raw = readRes.getOrThrow()
+            val plainRes = withContext(Dispatchers.Default) {
+                if (EncryptedBackupHelper.isEncryptedEnvelope(raw)) {
+                    EncryptedBackupHelper.decrypt(raw, password)
+                } else {
+                    Result.success(raw)
+                }
+            }
+            plainRes.onFailure {
+                _messages.tryEmit("Could not unlock backup — wrong password or corrupted file.")
+                return@launch
+            }
+            val imported = localPrefs.importAllDataJson(plainRes.getOrThrow())
+            imported.onSuccess { count ->
+                PanchangWidgetProvider.refreshAll(appContext)
+                CurrentSlotWidgetProvider.refreshAll(appContext)
+                FestivalCountdownWidgetProvider.refreshAll(appContext)
+                JaapQuickWidgetProvider.refreshAll(appContext)
+                ChoghadiyaTimelineWidgetProvider.refreshAll(appContext)
+                _messages.tryEmit("Restored $count setting section(s) safely")
+            }.onFailure {
+                _messages.tryEmit("Invalid backup content: ${it.message ?: "check file format"}")
+            }
+        }
+    }
+
+    fun emitMessage(msg: String) {
+        _messages.tryEmit(msg)
+    }
+
     fun setUseDevanagariNumerals(enabled: Boolean) {
         viewModelScope.launch {
             localPrefs.setUseDevanagariNumerals(enabled)
@@ -606,6 +868,7 @@ class PanchangViewModel(
                 CurrentSlotWidgetProvider.refreshAll(appContext)
                 FestivalCountdownWidgetProvider.refreshAll(appContext)
                 JaapQuickWidgetProvider.refreshAll(appContext)
+                ChoghadiyaTimelineWidgetProvider.refreshAll(appContext)
                 _messages.tryEmit("Restored $count setting section(s) from backup")
             }.onFailure {
                 _messages.tryEmit("Invalid backup: ${it.message ?: "check file format"}")
@@ -624,7 +887,7 @@ class PanchangViewModel(
 
     fun exportYearlyFestivalsIcs(context: Context) {
         val prefs = activePrefs.value
-        val city = CityLocation.findByName(prefs.selectedCity)
+        val city = activeCity.value
         val system = CalendarSystem.entries.firstOrNull { it.name == prefs.calendarSystem } ?: CalendarSystem.PURNIMANTA
         val ok = FestivalIcsExporter.exportAndShare(context, city, system)
         if (!ok) {
@@ -665,7 +928,7 @@ class PanchangViewModel(
         NotificationHelper.showDailyPanchangNotification(
             context = appContext,
             rashi = Rashi.fromCode(prefs.selectedRashi),
-            city = CityLocation.findByName(prefs.selectedCity)
+            city = activeCity.value
         )
         _messages.tryEmit("Daily Panchang notification dispatched.")
     }
@@ -757,6 +1020,7 @@ class PanchangViewModel(
     fun addVratEntry(dateIso: String, title: String, sankalpa: String) {
         viewModelScope.launch {
             localPrefs.addLocalVratEntry(dateIso, title, sankalpa)
+            localPrefs.logSadhanaActivity("vrat", dateIso)
             _messages.tryEmit("Sankalpa saved on this device")
         }
     }

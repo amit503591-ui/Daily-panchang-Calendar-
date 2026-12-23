@@ -66,6 +66,7 @@ import com.example.data.model.DevotionalText
 import com.example.ui.audio.DevotionalAudioHelper
 import com.example.ui.components.AdsterraBanner
 import com.example.ui.components.AdsterraRuntimeState
+import com.example.ui.components.PranayamaTimerCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VratVidhiSection
 import com.example.ui.i18n.LocalAppStrings
@@ -308,6 +309,10 @@ fun DevotionalScreen(
             }
         }
 
+        item(key = "pranayama_timer_card") {
+            PranayamaTimerCard(isHi = isHi)
+        }
+
         if (!focusMode) {
             item { AdsterraBanner(placementTag = "devotional_mid") }
         }
@@ -388,45 +393,83 @@ fun DevotionalScreen(
     }
 
     readingText?.let { doc ->
+        var readerFontSp by remember(doc.id) { mutableStateOf(17f) }
+        var readerSepia by remember(doc.id) { mutableStateOf(false) }
+        var readerAwake by remember(doc.id) { mutableStateOf(false) }
+        var readerSpeed by remember(doc.id) { mutableStateOf(0.85f) }
+        var readerSpeaking by remember(doc.id) { mutableStateOf(false) }
+        com.example.ui.components.KeepScreenAwakeEffect(readerAwake)
+
+        val bg = if (readerSepia) com.example.ui.components.ReadingSepiaPalette.Background else MaterialTheme.colorScheme.surface
+        val fg = if (readerSepia) com.example.ui.components.ReadingSepiaPalette.Text else MaterialTheme.colorScheme.onSurface
+        val accent = if (readerSepia) com.example.ui.components.ReadingSepiaPalette.Accent else MaterialTheme.colorScheme.primary
+
         AlertDialog(
+            containerColor = bg,
             onDismissRequest = {
                 speaker.stop()
+                readerSpeaking = false
                 readingText = null
             },
-            title = { Text(doc.title, style = MaterialTheme.typography.headlineSmall) },
+            title = { Text(doc.title, style = MaterialTheme.typography.headlineSmall, color = accent) },
             text = {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
-                        Text(doc.openingVerse, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        com.example.ui.components.ReadingComfortToolbar(
+                            isHi = isHi,
+                            fontSizeSp = readerFontSp,
+                            onFontSizeChange = { readerFontSp = it },
+                            sepiaEnabled = readerSepia,
+                            onToggleSepia = { readerSepia = !readerSepia },
+                            keepAwake = readerAwake,
+                            onToggleKeepAwake = { readerAwake = !readerAwake },
+                            isSpeaking = readerSpeaking,
+                            speechRate = readerSpeed,
+                            onSpeechRateChange = { readerSpeed = it },
+                            onPlayAudio = {
+                                val fullText = buildString {
+                                    append(doc.openingVerse).append(". ")
+                                    doc.verses.forEach { append(it).append(". ") }
+                                }
+                                speaker.speak(fullText, hindiPreferred = doc.category != DevotionalCategory.KATHA, speechRate = readerSpeed)
+                                readerSpeaking = true
+                            },
+                            onStopAudio = {
+                                speaker.stop()
+                                readerSpeaking = false
+                            }
+                        )
+                    }
+                    item {
+                        Text(
+                            doc.openingVerse,
+                            fontSize = androidx.compose.ui.unit.TextUnit(readerFontSp + 1f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            lineHeight = androidx.compose.ui.unit.TextUnit(readerFontSp * 1.6f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            fontWeight = FontWeight.Bold,
+                            color = accent
+                        )
                     }
                     items(
                         items = doc.verses.withIndex().toList(),
                         key = { (idx, _) -> "verse_$idx" },
                         contentType = { "verse" }
                     ) { (_, verse) ->
-                        Text(verse, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            verse,
+                            fontSize = androidx.compose.ui.unit.TextUnit(readerFontSp, androidx.compose.ui.unit.TextUnitType.Sp),
+                            lineHeight = androidx.compose.ui.unit.TextUnit(readerFontSp * 1.6f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            color = fg
+                        )
                     }
                     item {
-                        Text(doc.benefitNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(doc.benefitNote, style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.7f))
                     }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    val fullText = buildString {
-                        append(doc.openingVerse).append(". ")
-                        doc.verses.forEach { append(it).append(". ") }
-                    }
-                    speaker.speak(fullText, hindiPreferred = doc.category != DevotionalCategory.KATHA)
-                }) {
-                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(s.listen)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     speaker.stop()
+                    readerSpeaking = false
                     readingText = null
                 }) {
                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))

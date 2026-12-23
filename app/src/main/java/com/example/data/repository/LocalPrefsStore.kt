@@ -15,7 +15,9 @@ import com.example.data.model.CityLocation
 import com.example.data.model.CustomReminder
 import com.example.data.model.FamilyProfile
 import com.example.data.model.FestivalReminderType
+import com.example.data.model.JaapCampaign
 import com.example.data.model.MuhuratCategory
+import com.example.data.model.PitruTithiEntry
 import com.example.data.model.Rashi
 import com.example.data.model.SavedMuhurat
 import com.example.data.model.TempleDefaultChecklist
@@ -24,6 +26,7 @@ import com.example.data.model.TempleVisitLog
 import com.example.data.model.TodaySectionKey
 import com.example.data.model.UserPreferences
 import com.example.data.model.VratEntry
+import com.example.data.model.YatraCircuit
 import com.example.ui.theme.AppColorTheme
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +46,14 @@ data class CachedNotificationSettings(
     val minute: Int = 0,
     val rashiCode: String = Rashi.MESHA.code,
     val cityName: String = CityLocation.DEFAULT.name
+)
+
+data class SmartAlertsConfig(
+    val quietHoursEnabled: Boolean = false,
+    val quietStartHour: Int = 22,
+    val quietEndHour: Int = 6,
+    val eveAlertEnabled: Boolean = true,
+    val paranaAlertEnabled: Boolean = true
 )
 
 class LocalPrefsStore(private val context: Context) {
@@ -83,6 +94,26 @@ class LocalPrefsStore(private val context: Context) {
     private val keySunderkandDoneDays = stringPreferencesKey("sunderkand_done_days_json")
     private val keyDevanagariNumerals = booleanPreferencesKey("use_devanagari_numerals")
     private val keyTodaySectionOrder = stringPreferencesKey("today_section_order_json")
+    private val keyGitaPlanDays = intPreferencesKey("gita_plan_days")
+    private val keyGitaDoneDays = stringPreferencesKey("gita_done_days_json")
+    private val keyGitaBookmarks = stringPreferencesKey("gita_bookmarks_json")
+    private val keySadhanaLog = stringPreferencesKey("sadhana_activity_log_json")
+    private val keyPujaChecklistChecked = stringPreferencesKey("puja_checklist_checked_json")
+    private val keyYatraCircuits = stringPreferencesKey("yatra_circuits_json")
+    private val keyAppLockEnabled = booleanPreferencesKey("app_lock_enabled")
+    private val keyPitruTithis = stringPreferencesKey("pitru_tithis_json")
+    private val keyJaapCampaigns = stringPreferencesKey("jaap_campaigns_json")
+    private val keyNityaKarmaDate = stringPreferencesKey("nitya_karma_date_iso")
+    private val keyNityaKarmaDone = stringPreferencesKey("nitya_karma_done_json")
+    private val keySecondaryCity = stringPreferencesKey("secondary_city_name")
+    private val keyMasteredFlashcards = stringPreferencesKey("mastered_flashcards_json")
+    private val keyVerseNotes = stringPreferencesKey("verse_notes_json")
+    private val keyQuietHoursEnabled = booleanPreferencesKey("smart_quiet_hours_enabled")
+    private val keyQuietStartHour = intPreferencesKey("smart_quiet_start_hour")
+    private val keyQuietEndHour = intPreferencesKey("smart_quiet_end_hour")
+    private val keyEveAlertEnabled = booleanPreferencesKey("smart_eve_alert_enabled")
+    private val keyParanaAlertEnabled = booleanPreferencesKey("smart_parana_alert_enabled")
+    private val keyCustomCityOverride = stringPreferencesKey("custom_city_override_json")
 
     val lastUpdateCheckMs: Flow<Long> = context.panchangDataStore.data.map { prefs ->
         prefs[keyLastUpdateCheck] ?: 0L
@@ -220,6 +251,75 @@ class LocalPrefsStore(private val context: Context) {
         decodeSectionOrder(raw)
     }
 
+    val gitaPlanDays: Flow<Int> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyGitaPlanDays] ?: 18
+    }
+
+    val gitaCompletedDays: Flow<Set<Int>> = context.panchangDataStore.data.map { prefs ->
+        decodeIntSet(prefs[keyGitaDoneDays].orEmpty())
+    }
+
+    val gitaBookmarks: Flow<Set<Int>> = context.panchangDataStore.data.map { prefs ->
+        decodeIntSet(prefs[keyGitaBookmarks].orEmpty())
+    }
+
+    /** Entries encoded as ISO_DATE:type (e.g. "2026-12-22:jaap", ":reading", ":vrat"). */
+    val sadhanaActivityLog: Flow<Set<String>> = context.panchangDataStore.data.map { prefs ->
+        decodeStringSet(prefs[keySadhanaLog].orEmpty())
+    }
+
+    val pujaChecklistChecked: Flow<Map<String, Set<String>>> = context.panchangDataStore.data.map { prefs ->
+        decodeStringSetMap(prefs[keyPujaChecklistChecked].orEmpty())
+    }
+
+    val yatraCircuits: Flow<List<YatraCircuit>> = context.panchangDataStore.data.map { prefs ->
+        decodeYatraCircuits(prefs[keyYatraCircuits].orEmpty())
+    }
+
+    val appLockEnabled: Flow<Boolean> = context.panchangDataStore.data.map { prefs ->
+        prefs[keyAppLockEnabled] ?: false
+    }
+
+    val pitruTithis: Flow<List<PitruTithiEntry>> = context.panchangDataStore.data.map { prefs ->
+        decodePitruTithis(prefs[keyPitruTithis].orEmpty())
+    }
+
+    val jaapCampaigns: Flow<List<JaapCampaign>> = context.panchangDataStore.data.map { prefs ->
+        decodeJaapCampaigns(prefs[keyJaapCampaigns].orEmpty())
+    }
+
+    val nityaKarmaDoneToday: Flow<Set<String>> = context.panchangDataStore.data.map { prefs ->
+        val todayIso = java.time.LocalDate.now().toString()
+        if (prefs[keyNityaKarmaDate] == todayIso) decodeStringSet(prefs[keyNityaKarmaDone].orEmpty())
+        else emptySet()
+    }
+
+    val secondaryCityName: Flow<String> = context.panchangDataStore.data.map { prefs ->
+        prefs[keySecondaryCity] ?: "New Delhi"
+    }
+
+    val masteredFlashcards: Flow<Set<String>> = context.panchangDataStore.data.map { prefs ->
+        decodeStringSet(prefs[keyMasteredFlashcards].orEmpty())
+    }
+
+    val verseNotes: Flow<Map<String, String>> = context.panchangDataStore.data.map { prefs ->
+        decodeStringMap(prefs[keyVerseNotes].orEmpty())
+    }
+
+    val smartAlertsConfig: Flow<SmartAlertsConfig> = context.panchangDataStore.data.map { prefs ->
+        SmartAlertsConfig(
+            quietHoursEnabled = prefs[keyQuietHoursEnabled] ?: false,
+            quietStartHour = (prefs[keyQuietStartHour] ?: 22).coerceIn(0, 23),
+            quietEndHour = (prefs[keyQuietEndHour] ?: 6).coerceIn(0, 23),
+            eveAlertEnabled = prefs[keyEveAlertEnabled] ?: true,
+            paranaAlertEnabled = prefs[keyParanaAlertEnabled] ?: true
+        )
+    }
+
+    val customCityOverride: Flow<CityLocation?> = context.panchangDataStore.data.map { prefs ->
+        decodeCityOverride(prefs[keyCustomCityOverride].orEmpty())
+    }
+
     suspend fun cacheNotificationSettings(
         enabled: Boolean,
         hour: Int,
@@ -245,6 +345,14 @@ class LocalPrefsStore(private val context: Context) {
     suspend fun setLocalCity(city: CityLocation) {
         context.panchangDataStore.edit { prefs ->
             prefs[keyCity] = city.name.take(80)
+            prefs.remove(keyCustomCityOverride)
+        }
+    }
+
+    suspend fun setGlobalOrCustomCity(city: CityLocation) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyCity] = city.name.take(80)
+            prefs[keyCustomCityOverride] = encodeCityOverride(city)
         }
     }
 
@@ -468,6 +576,9 @@ class LocalPrefsStore(private val context: Context) {
                 prefs[keyJaapStreak] = if (lastDate == yesterdayIso) curStreak + 1 else 1
                 prefs[keyLastJaapDate] = todayIso
             }
+            val log = decodeStringSet(prefs[keySadhanaLog].orEmpty()).toMutableSet()
+            log.add("$todayIso:jaap")
+            prefs[keySadhanaLog] = JSONArray(log.toList().sorted().takeLast(365)).toString()
         }
     }
 
@@ -486,6 +597,8 @@ class LocalPrefsStore(private val context: Context) {
     suspend fun setAdsEnabled(enabled: Boolean) {
         context.panchangDataStore.edit { prefs ->
             prefs[keyAdsEnabled] = enabled
+            // Explicit user choice in Settings should take effect immediately without waiting on consent banner.
+            prefs[keyConsentDecided] = true
         }
     }
 
@@ -566,10 +679,17 @@ class LocalPrefsStore(private val context: Context) {
     }
 
     suspend fun toggleRamayanDayDone(day: Int) {
+        val todayIso = java.time.LocalDate.now().toString()
         context.panchangDataStore.edit { prefs ->
             val set = decodeIntSet(prefs[keyRamayanDoneDays].orEmpty()).toMutableSet()
-            if (!set.add(day)) set.remove(day)
+            val added = set.add(day)
+            if (!added) set.remove(day)
             prefs[keyRamayanDoneDays] = JSONArray(set.sorted()).toString()
+            if (added) {
+                val log = decodeStringSet(prefs[keySadhanaLog].orEmpty()).toMutableSet()
+                log.add("$todayIso:reading")
+                prefs[keySadhanaLog] = JSONArray(log.toList().sorted().takeLast(365)).toString()
+            }
         }
     }
 
@@ -584,10 +704,191 @@ class LocalPrefsStore(private val context: Context) {
     }
 
     suspend fun toggleSunderkandDayDone(day: Int) {
+        val todayIso = java.time.LocalDate.now().toString()
         context.panchangDataStore.edit { prefs ->
             val set = decodeIntSet(prefs[keySunderkandDoneDays].orEmpty()).toMutableSet()
-            if (!set.add(day)) set.remove(day)
+            val added = set.add(day)
+            if (!added) set.remove(day)
             prefs[keySunderkandDoneDays] = JSONArray(set.sorted()).toString()
+            if (added) {
+                val log = decodeStringSet(prefs[keySadhanaLog].orEmpty()).toMutableSet()
+                log.add("$todayIso:reading")
+                prefs[keySadhanaLog] = JSONArray(log.toList().sorted().takeLast(365)).toString()
+            }
+        }
+    }
+
+    suspend fun setGitaPlanDays(days: Int) {
+        val safe = if (days in listOf(1, 7, 18, 30)) days else 18
+        context.panchangDataStore.edit { prefs ->
+            if ((prefs[keyGitaPlanDays] ?: 18) != safe) {
+                prefs[keyGitaPlanDays] = safe
+                prefs[keyGitaDoneDays] = "[]"
+            }
+        }
+    }
+
+    suspend fun toggleGitaDayDone(day: Int) {
+        val todayIso = java.time.LocalDate.now().toString()
+        context.panchangDataStore.edit { prefs ->
+            val set = decodeIntSet(prefs[keyGitaDoneDays].orEmpty()).toMutableSet()
+            val added = set.add(day)
+            if (!added) set.remove(day)
+            prefs[keyGitaDoneDays] = JSONArray(set.sorted()).toString()
+            if (added) {
+                val log = decodeStringSet(prefs[keySadhanaLog].orEmpty()).toMutableSet()
+                log.add("$todayIso:reading")
+                prefs[keySadhanaLog] = JSONArray(log.toList().sorted().takeLast(365)).toString()
+            }
+        }
+    }
+
+    suspend fun toggleGitaBookmark(chapterNumber: Int) {
+        context.panchangDataStore.edit { prefs ->
+            val set = decodeIntSet(prefs[keyGitaBookmarks].orEmpty()).toMutableSet()
+            if (!set.add(chapterNumber)) set.remove(chapterNumber)
+            prefs[keyGitaBookmarks] = JSONArray(set.sorted()).toString()
+        }
+    }
+
+    suspend fun logSadhanaActivity(type: String, dateIso: String = java.time.LocalDate.now().toString()) {
+        val safeType = type.trim().lowercase().take(16)
+        if (safeType.isBlank()) return
+        context.panchangDataStore.edit { prefs ->
+            val log = decodeStringSet(prefs[keySadhanaLog].orEmpty()).toMutableSet()
+            val entry = "$dateIso:$safeType"
+            if (!log.add(entry)) log.remove(entry)
+            prefs[keySadhanaLog] = JSONArray(log.toList().sorted().takeLast(365)).toString()
+        }
+    }
+
+    suspend fun togglePujaChecklistEntry(pujaId: String, itemKey: String) {
+        context.panchangDataStore.edit { prefs ->
+            val map = decodeStringSetMap(prefs[keyPujaChecklistChecked].orEmpty()).toMutableMap()
+            val set = map[pujaId].orEmpty().toMutableSet()
+            if (!set.add(itemKey)) set.remove(itemKey)
+            map[pujaId] = set
+            prefs[keyPujaChecklistChecked] = encodeStringSetMap(map)
+        }
+    }
+
+    suspend fun resetPujaChecklist(pujaId: String) {
+        context.panchangDataStore.edit { prefs ->
+            val map = decodeStringSetMap(prefs[keyPujaChecklistChecked].orEmpty()).toMutableMap()
+            map.remove(pujaId)
+            prefs[keyPujaChecklistChecked] = encodeStringSetMap(map)
+        }
+    }
+
+    suspend fun upsertYatraCircuit(circuit: YatraCircuit) {
+        context.panchangDataStore.edit { prefs ->
+            val list = decodeYatraCircuits(prefs[keyYatraCircuits].orEmpty())
+                .filterNot { it.id == circuit.id }
+                .toMutableList()
+            list.add(0, circuit.copy(name = circuit.name.trim().take(80)))
+            prefs[keyYatraCircuits] = encodeYatraCircuits(list)
+        }
+    }
+
+    suspend fun deleteYatraCircuit(id: String) {
+        context.panchangDataStore.edit { prefs ->
+            val list = decodeYatraCircuits(prefs[keyYatraCircuits].orEmpty()).filterNot { it.id == id }
+            prefs[keyYatraCircuits] = encodeYatraCircuits(list)
+        }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyAppLockEnabled] = enabled
+        }
+    }
+
+    suspend fun addPitruTithi(entry: PitruTithiEntry) {
+        context.panchangDataStore.edit { prefs ->
+            val list = decodePitruTithis(prefs[keyPitruTithis].orEmpty()).filterNot { it.id == entry.id }.toMutableList()
+            list.add(0, entry.copy(ancestorName = entry.ancestorName.trim().take(80)))
+            prefs[keyPitruTithis] = encodePitruTithis(list)
+        }
+    }
+
+    suspend fun deletePitruTithi(id: String) {
+        context.panchangDataStore.edit { prefs ->
+            val list = decodePitruTithis(prefs[keyPitruTithis].orEmpty()).filterNot { it.id == id }
+            prefs[keyPitruTithis] = encodePitruTithis(list)
+        }
+    }
+
+    suspend fun upsertJaapCampaign(campaign: JaapCampaign) {
+        val todayIso = java.time.LocalDate.now().toString()
+        context.panchangDataStore.edit { prefs ->
+            val list = decodeJaapCampaigns(prefs[keyJaapCampaigns].orEmpty()).filterNot { it.id == campaign.id }.toMutableList()
+            list.add(0, campaign.copy(title = campaign.title.trim().take(80)))
+            prefs[keyJaapCampaigns] = encodeJaapCampaigns(list)
+            val log = decodeStringSet(prefs[keySadhanaLog].orEmpty()).toMutableSet()
+            log.add("$todayIso:jaap")
+            prefs[keySadhanaLog] = JSONArray(log.toList().sorted().takeLast(365)).toString()
+        }
+    }
+
+    suspend fun deleteJaapCampaign(id: String) {
+        context.panchangDataStore.edit { prefs ->
+            val list = decodeJaapCampaigns(prefs[keyJaapCampaigns].orEmpty()).filterNot { it.id == id }
+            prefs[keyJaapCampaigns] = encodeJaapCampaigns(list)
+        }
+    }
+
+    suspend fun toggleNityaKarmaStep(stepId: String) {
+        val todayIso = java.time.LocalDate.now().toString()
+        context.panchangDataStore.edit { prefs ->
+            val base = if (prefs[keyNityaKarmaDate] == todayIso) decodeStringSet(prefs[keyNityaKarmaDone].orEmpty()).toMutableSet() else mutableSetOf()
+            if (!base.add(stepId)) base.remove(stepId)
+            prefs[keyNityaKarmaDate] = todayIso
+            prefs[keyNityaKarmaDone] = JSONArray(base.toList().sorted()).toString()
+        }
+    }
+
+    suspend fun setSecondaryCityName(cityName: String) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keySecondaryCity] = cityName.trim().take(80)
+        }
+    }
+
+    suspend fun setFlashcardMastered(cardId: String, mastered: Boolean) {
+        val cleanId = cardId.trim().take(60)
+        if (cleanId.isEmpty()) return
+        context.panchangDataStore.edit { prefs ->
+            val set = decodeStringSet(prefs[keyMasteredFlashcards].orEmpty()).toMutableSet()
+            if (mastered) set.add(cleanId) else set.remove(cleanId)
+            prefs[keyMasteredFlashcards] = JSONArray(set.toList().sorted()).toString()
+        }
+    }
+
+    suspend fun saveVerseNote(verseId: String, note: String) {
+        val cleanId = verseId.trim().take(80)
+        if (cleanId.isEmpty()) return
+        val cleanNote = note.trim().take(1500)
+        context.panchangDataStore.edit { prefs ->
+            val map = decodeStringMap(prefs[keyVerseNotes].orEmpty()).toMutableMap()
+            if (cleanNote.isEmpty()) map.remove(cleanId) else map[cleanId] = cleanNote
+            val obj = JSONObject()
+            map.forEach { (k, v) -> obj.put(k, v) }
+            prefs[keyVerseNotes] = obj.toString()
+        }
+    }
+
+    suspend fun updateSmartAlerts(
+        quietEnabled: Boolean,
+        startHour: Int,
+        endHour: Int,
+        eveEnabled: Boolean,
+        paranaEnabled: Boolean
+    ) {
+        context.panchangDataStore.edit { prefs ->
+            prefs[keyQuietHoursEnabled] = quietEnabled
+            prefs[keyQuietStartHour] = startHour.coerceIn(0, 23)
+            prefs[keyQuietEndHour] = endHour.coerceIn(0, 23)
+            prefs[keyEveAlertEnabled] = eveEnabled
+            prefs[keyParanaAlertEnabled] = paranaEnabled
         }
     }
 
@@ -633,6 +934,24 @@ class LocalPrefsStore(private val context: Context) {
             put("customReminders", p[keyCustomReminders] ?: "[]")
             put("festivalReminders", p[keyFestivalReminders] ?: "[]")
             put("todaySectionOrder", p[keyTodaySectionOrder] ?: "[]")
+            put("gitaPlanDays", p[keyGitaPlanDays] ?: 18)
+            put("gitaDoneDays", p[keyGitaDoneDays] ?: "[]")
+            put("gitaBookmarks", p[keyGitaBookmarks] ?: "[]")
+            put("sadhanaLog", p[keySadhanaLog] ?: "[]")
+            put("pujaChecklistChecked", p[keyPujaChecklistChecked] ?: "{}")
+            put("yatraCircuits", p[keyYatraCircuits] ?: "[]")
+            put("appLockEnabled", p[keyAppLockEnabled] ?: false)
+            put("pitruTithis", p[keyPitruTithis] ?: "[]")
+            put("jaapCampaigns", p[keyJaapCampaigns] ?: "[]")
+            put("secondaryCity", p[keySecondaryCity] ?: "New Delhi")
+            put("masteredFlashcards", p[keyMasteredFlashcards] ?: "[]")
+            put("verseNotes", p[keyVerseNotes] ?: "{}")
+            put("quietHoursEnabled", p[keyQuietHoursEnabled] ?: false)
+            put("quietStartHour", p[keyQuietStartHour] ?: 22)
+            put("quietEndHour", p[keyQuietEndHour] ?: 6)
+            put("eveAlertEnabled", p[keyEveAlertEnabled] ?: true)
+            put("paranaAlertEnabled", p[keyParanaAlertEnabled] ?: true)
+            put("customCityOverride", p[keyCustomCityOverride] ?: "")
         }.toString(2)
     }
 
@@ -665,6 +984,30 @@ class LocalPrefsStore(private val context: Context) {
             root.optString("customReminders").takeIf { it.startsWith("[") }?.let { p[keyCustomReminders] = it; restored++ }
             root.optString("festivalReminders").takeIf { it.startsWith("[") }?.let { p[keyFestivalReminders] = it; restored++ }
             root.optString("todaySectionOrder").takeIf { it.startsWith("[") }?.let { p[keyTodaySectionOrder] = it; restored++ }
+            if (root.has("gitaPlanDays")) { p[keyGitaPlanDays] = root.optInt("gitaPlanDays", 18).takeIf { it in listOf(1, 7, 18, 30) } ?: 18; restored++ }
+            root.optString("gitaDoneDays").takeIf { it.startsWith("[") }?.let { p[keyGitaDoneDays] = it; restored++ }
+            root.optString("gitaBookmarks").takeIf { it.startsWith("[") }?.let { p[keyGitaBookmarks] = it; restored++ }
+            root.optString("sadhanaLog").takeIf { it.startsWith("[") }?.let { p[keySadhanaLog] = it; restored++ }
+            root.optString("pujaChecklistChecked").takeIf { it.startsWith("{") }?.let { p[keyPujaChecklistChecked] = it; restored++ }
+            root.optString("yatraCircuits").takeIf { it.startsWith("[") }?.let { p[keyYatraCircuits] = it; restored++ }
+            if (root.has("appLockEnabled")) { p[keyAppLockEnabled] = root.optBoolean("appLockEnabled", false); restored++ }
+            root.optString("pitruTithis").takeIf { it.startsWith("[") }?.let { p[keyPitruTithis] = it; restored++ }
+            root.optString("jaapCampaigns").takeIf { it.startsWith("[") }?.let { p[keyJaapCampaigns] = it; restored++ }
+            root.optString("secondaryCity").takeIf { it.isNotBlank() }?.let { p[keySecondaryCity] = it; restored++ }
+            root.optString("masteredFlashcards").takeIf { it.startsWith("[") }?.let { p[keyMasteredFlashcards] = it; restored++ }
+            root.optString("verseNotes").takeIf { it.startsWith("{") }?.let { p[keyVerseNotes] = it; restored++ }
+            if (root.has("quietHoursEnabled")) { p[keyQuietHoursEnabled] = root.optBoolean("quietHoursEnabled", false); restored++ }
+            if (root.has("quietStartHour")) { p[keyQuietStartHour] = root.optInt("quietStartHour", 22).coerceIn(0, 23); restored++ }
+            if (root.has("quietEndHour")) { p[keyQuietEndHour] = root.optInt("quietEndHour", 6).coerceIn(0, 23); restored++ }
+            if (root.has("eveAlertEnabled")) { p[keyEveAlertEnabled] = root.optBoolean("eveAlertEnabled", true); restored++ }
+            if (root.has("paranaAlertEnabled")) { p[keyParanaAlertEnabled] = root.optBoolean("paranaAlertEnabled", true); restored++ }
+            root.optString("customCityOverride").takeIf { it.startsWith("{") }?.let { rawCity ->
+                decodeCityOverride(rawCity)?.let { validCity ->
+                    p[keyCustomCityOverride] = encodeCityOverride(validCity)
+                    p[keyCity] = validCity.name
+                    restored++
+                }
+            }
         }
         restored
     }
@@ -951,5 +1294,200 @@ class LocalPrefsStore(private val context: Context) {
                 }
             }
         }.getOrDefault(emptyList())
+    }
+
+    private fun encodeStringSetMap(map: Map<String, Set<String>>): String {
+        val root = JSONObject()
+        map.forEach { (k, set) ->
+            root.put(k, JSONArray(set.toList().sorted()))
+        }
+        return root.toString()
+    }
+
+    private fun decodeStringSetMap(raw: String): Map<String, Set<String>> {
+        if (raw.isBlank()) return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            val result = mutableMapOf<String, Set<String>>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val arr = root.optJSONArray(k) ?: continue
+                result[k] = buildSet {
+                    for (i in 0 until arr.length()) {
+                        val v = arr.optString(i)
+                        if (v.isNotBlank()) add(v)
+                    }
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeYatraCircuits(list: List<YatraCircuit>): String {
+        val arr = JSONArray()
+        list.forEach { c ->
+            arr.put(JSONObject().apply {
+                put("id", c.id)
+                put("name", c.name)
+                put("subtitle", c.subtitle)
+                put("templeIds", JSONArray(c.templeIds))
+                put("checkedPackingItems", JSONArray(c.checkedPackingItems.toList().sorted()))
+                put("isPreset", c.isPreset)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun decodeYatraCircuits(raw: String): List<YatraCircuit> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val tArr = o.optJSONArray("templeIds") ?: JSONArray()
+                    val tIds = buildList {
+                        for (j in 0 until tArr.length()) {
+                            val tid = tArr.optString(j)
+                            if (tid.isNotBlank()) add(tid)
+                        }
+                    }
+                    val pArr = o.optJSONArray("checkedPackingItems") ?: JSONArray()
+                    val packed = buildSet {
+                        for (j in 0 until pArr.length()) {
+                            val item = pArr.optString(j)
+                            if (item.isNotBlank()) add(item)
+                        }
+                    }
+                    add(
+                        YatraCircuit(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            subtitle = o.optString("subtitle"),
+                            templeIds = tIds,
+                            checkedPackingItems = packed,
+                            isPreset = o.optBoolean("isPreset", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodePitruTithis(list: List<PitruTithiEntry>): String {
+        val arr = JSONArray()
+        list.forEach { e ->
+            arr.put(JSONObject().apply {
+                put("id", e.id)
+                put("ancestorName", e.ancestorName)
+                put("relation", e.relation)
+                put("lunarMonth", e.lunarMonth)
+                put("paksha", e.paksha)
+                put("tithiNumber", e.tithiNumber)
+                put("note", e.note)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun decodePitruTithis(raw: String): List<PitruTithiEntry> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        PitruTithiEntry(
+                            id = o.optString("id"),
+                            ancestorName = o.optString("ancestorName"),
+                            relation = o.optString("relation", "Elder"),
+                            lunarMonth = o.optString("lunarMonth", "Ashwin"),
+                            paksha = o.optString("paksha", "Krishna"),
+                            tithiNumber = o.optInt("tithiNumber", 15).coerceIn(1, 15),
+                            note = o.optString("note")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeJaapCampaigns(list: List<JaapCampaign>): String {
+        val arr = JSONArray()
+        list.forEach { c ->
+            arr.put(JSONObject().apply {
+                put("id", c.id)
+                put("title", c.title)
+                put("mantraText", c.mantraText)
+                put("totalGoal", c.totalGoal)
+                put("completedCount", c.completedCount)
+                put("dailyTarget", c.dailyTarget)
+                put("startDateIso", c.startDateIso)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun decodeJaapCampaigns(raw: String): List<JaapCampaign> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        JaapCampaign(
+                            id = o.optString("id"),
+                            title = o.optString("title"),
+                            mantraText = o.optString("mantraText"),
+                            totalGoal = o.optInt("totalGoal", 108).coerceAtLeast(1),
+                            completedCount = o.optInt("completedCount", 0).coerceAtLeast(0),
+                            dailyTarget = o.optInt("dailyTarget", 108).coerceAtLeast(1),
+                            startDateIso = o.optString("startDateIso")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun decodeStringMap(raw: String): Map<String, String> {
+        if (raw.isBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = obj.optString(k)
+                    if (k.isNotBlank() && v.isNotBlank()) put(k, v)
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeCityOverride(city: CityLocation): String = JSONObject().apply {
+        put("name", city.name.take(80))
+        put("region", city.region.take(60))
+        put("lat", city.latitude)
+        put("lon", city.longitude)
+        put("offset", city.timezoneOffsetHours)
+    }.toString()
+
+    private fun decodeCityOverride(raw: String): CityLocation? {
+        if (raw.isBlank()) return null
+        return runCatching {
+            val o = JSONObject(raw)
+            val name = o.optString("name").trim().take(80)
+            val region = o.optString("region", o.optString("state", "Global")).trim().take(60)
+            val lat = o.optDouble("lat", Double.NaN)
+            val lon = o.optDouble("lon", Double.NaN)
+            val offset = o.optDouble("offset", Double.NaN)
+            if (name.isEmpty() || !lat.isFinite() || !lon.isFinite() || !offset.isFinite()) return@runCatching null
+            if (lat !in -66.0..66.0 || lon !in -180.0..180.0 || offset !in -12.0..14.0) return@runCatching null
+            CityLocation(name, region, lat, lon, offset)
+        }.getOrNull()
     }
 }
